@@ -1,0 +1,12 @@
+{
+    "id": "{BA79492F-F51E-9F38-05A4-3585315E32D6}",
+    "name": "Omada Discovery",
+    "type": 5,
+    "vendor": "TP-Link",
+    "aliases": [],
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "OMADA",
+    "url": "https://github.com/Nall-chan/Omada"
+}

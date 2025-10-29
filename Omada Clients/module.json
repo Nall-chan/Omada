@@ -1,0 +1,16 @@
+{
+    "id": "{22C955CC-6574-4837-9689-875E2DC0DB8E}",
+    "name": "Omada Clients",
+    "type": 3,
+    "vendor": "TP-Link",
+    "aliases": [],
+    "parentRequirements": [
+        "{493E30A2-019A-B3BA-2642-083F773B8E56}"
+    ],
+    "childRequirements": [],
+    "implemented": [
+        "{1454367C-E0FB-EB0C-40C3-58E56BE65449}"
+    ],
+    "prefix": "OMADA",
+    "url": "https://github.com/Nall-chan/Omada"
+}

@@ -1,0 +1,12 @@
+{
+    "id": "{23A3B7C4-D62C-CF91-2268-155877F14296}",
+    "name": "Omada Controller",
+    "author": "Michael Tröger",
+    "url": "https://github.com/Nall-chan/Omada",
+    "compatibility": {
+        "version": "7.1"
+    },
+    "version": "0.1",
+    "build": 1,
+    "date": 0
+}

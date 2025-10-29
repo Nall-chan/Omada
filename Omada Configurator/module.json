@@ -1,0 +1,16 @@
+{
+    "id": "{5C9AA2D9-28F0-D21E-C9DF-E3FCF7F07A6E}",
+    "name": "Omada Configurator",
+    "type": 4,
+    "vendor": "TP-Link",
+    "aliases": [],
+    "parentRequirements": [
+        "{493E30A2-019A-B3BA-2642-083F773B8E56}"
+    ],
+    "childRequirements": [],
+    "implemented": [
+        "{1454367C-E0FB-EB0C-40C3-58E56BE65449}"
+    ],
+    "prefix": "OMADA",
+    "url": "https://github.com/Nall-chan/Omada"
+}
