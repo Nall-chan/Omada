@@ -4,35 +4,32 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/libs/OmadaDevice.php';
 
-class OmadaSwitch extends \Omada\OmadaDevice
+/**
+ * Geräte-Instanz für einen Omada Switch.
+ * Werte (Zustand, Auslastung, PoE, Ports, Clients) aus dem Polling der Omada IO,
+ * PoE-Schalter je Port aus der Port-Konfiguration.
+ *
+ * @author        Michael Tröger <nall4chan@gmail.com>
+ * @copyright     2024-2026 Michael Tröger
+ * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
+ *
+ * @version       0.1
+ */
+class OmadaSwitch extends \Omada\OmadaSwitchBase
 {
-
-    public function ApplyChanges(): void
+    /**
+     * Pfad der Port-Konfiguration.
+     */
+    protected function InfoPath(): string
     {
-        //Never delete this line!
-        parent::ApplyChanges();
-        $this->SetTimerInterval(\Omada\Device\Timer::UpdateInfo, $this->ReadPropertyInteger(\Omada\Device\Property::UpdateInterval) * 1000);
+        return \Omada\Device\SwitchConfig::InfoPath;
     }
 
-    public function UpdateInfo(): bool
+    /**
+     * Pfad der allgemeinen Konfiguration (LED).
+     */
+    protected function GeneralConfigPath(): string
     {
-        $this->GetInfo();
-        return true;
-    }
-
-    public function GetInfo(): array|false
-    {
-        $Url = 'sites/' . $this->ReadPropertyString(\Omada\Device\Property::SiteId) . '/switches/' . $this->ReadPropertyString(\Omada\Device\Property::MAC);
-        $this->SendDebug('GetInfo Get', $Url, 0);
-        $Data = json_encode(['DataID' => \Omada\GUID::SendToIO, 'Version' => 1, 'URI' => $Url, 'Method' => \Omada\HTTP::GET, 'Data' => []]);
-        $this->SendDebug('SendDataToParent', $Data, 0);
-        $Response = $this->SendDataToParent($Data);
-        $this->SendDebug('GetInfo Result', $Response, 0);
-        if ($Response !== false) {
-            $Response = unserialize($Response);
-            $this->SendDebug('GetInfo Data', json_encode($Response), 0);
-            return $Response;
-        }
-        return false;
+        return \Omada\Device\DeviceConfig::GeneralSwitch;
     }
 }

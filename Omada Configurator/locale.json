@@ -1,8 +1,31 @@
 {
     "translations": {
         "de": {
-            "Translation 1": "Übersetzung 1",
-            "Translation 2": "Übersetzung 2"
+            "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:",
+            "Instance has no active parent.": "Instanz hat keine aktive übergeordnete Instanz.",
+            "Invalid answer from IO.": "Ungültige Antwort von der IO.",
+            "Name": "Name",
+            "Type": "Typ",
+            "Model": "Modell",
+            "Region / IP / MAC": "Region / IP / MAC",
+            "State": "Zustand",
+            "Site": "Site",
+            "Access point": "Access Point",
+            "Switch": "Switch",
+            "Gateway": "Gateway",
+            "OLT": "OLT",
+            "Clients": "Clients",
+            "Clients (%s)": "Clients (%s)",
+            "Unknown": "Unbekannt",
+            "Not found on the controller": "Am Controller nicht gefunden",
+            "Disconnected": "Getrennt",
+            "Connected": "Verbunden",
+            "Pending": "Ausstehend",
+            "Heartbeat missed": "Heartbeat ausgeblieben",
+            "Isolated": "Isoliert",
+            "Rebooting": "Neustart",
+            "Upgrading": "Firmware-Update",
+            "Provisioning": "Wird eingerichtet"
         }
     }
 }

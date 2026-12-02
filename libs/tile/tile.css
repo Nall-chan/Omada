@@ -1,0 +1,199 @@
+/* Omada – gemeinsame Bausteine der Instanz-Kacheln (Grundlage aus der FritzBox-Library desselben Autors).
+   Farben nur aus dem Design der Kachel-Visualisierung (CSS-Variablen der Visu), Abstufungen per color-mix().
+   Die Rückfallwerte gelten nur ohne Visu (Vorschau). Größenstufen: size-mini, size-compact, size-wide, size-full. */
+:root {
+  --accent: var(--accent-color, #00cdab);
+  --on-accent: var(--on-accent-color, #fff);
+  --text: var(--content-color, #1d1d1f);
+  --card: var(--card-color, #fff);
+  --on-light: var(--on-light-card-color, #1d1d1f);
+  --on-dark: var(--on-dark-card-color, #fff);
+  --disabled: var(--disabled-color, color-mix(in srgb, var(--text) 40%, transparent));
+  --error: var(--error-color, #e5484d);
+  --on-error: var(--on-error-color, #fff);
+  --warn: #ff9800;
+  --ok: #19d400;
+  --muted: color-mix(in srgb, var(--text) 60%, transparent);
+  --surface: color-mix(in srgb, var(--text) 7%, transparent);
+  --line: color-mix(in srgb, var(--text) 18%, transparent);
+  /* Platz für den Maximieren-Pfeil oben rechts (0, wenn die Kachel eine Überschrift hat; tile.js) */
+  --corner: 34px;
+}
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+body { box-sizing: border-box; padding-top: var(--title-space, 0px); font: 14px/1.35 Poppins, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: var(--text); }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.app { position: relative; height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; }
+
+/* Kopfzeile: Kennzahlen, rechts Platz für den Maximieren-Pfeil der Visu */
+.head { display: flex; align-items: center; gap: 6px; min-height: 26px; padding-right: var(--corner); flex: none; flex-wrap: wrap; }
+.head .title { font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpi { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; min-height: 0; text-align: center; gap: 2px; }
+.kpi .big { font-size: clamp(24px, 13vmin, 50px); font-weight: 300; line-height: 1; }
+.kpi .sub { font-size: 12px; color: var(--muted); }
+
+/* Kennzeichen */
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; background: var(--surface); white-space: nowrap; }
+.badge.error { background: var(--error); color: var(--on-error); }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--disabled); }
+.dot.on { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.dot.err { background: var(--error); }
+
+.tool { padding: 4px 12px; border-radius: 8px; background: var(--surface); font-size: 13px; white-space: nowrap; }
+.tool:hover:not(:disabled) { background: var(--line); }
+.tool.danger { background: var(--error); color: var(--on-error); }
+
+/* Listen */
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; min-height: 0; flex: 1; }
+.list > * { flex: none; }
+.row { display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 10px; background: var(--surface); min-height: 34px; }
+.row.off { color: var(--disabled); }
+.row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.row .main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .l1 { font-weight: 500; }
+.row .l2 { font-size: 12px; color: var(--muted); }
+.row .side { display: flex; align-items: center; gap: 8px; flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.empty { padding: 16px; text-align: center; color: var(--muted); }
+.scroll { overflow: auto; min-height: 0; flex: 1; }
+
+/* Balken */
+.bar { position: relative; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; min-width: 40px; flex: 1; }
+.bar > i { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 3px; }
+
+/* Hinweis und Sicherheitsabfrage */
+.notice { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 5; padding: 8px 12px; border-radius: 10px; background: var(--error); color: var(--on-error); font-size: 13px; box-shadow: 0 2px 8px #0004; }
+.dialog { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: color-mix(in srgb, var(--card) 70%, transparent); }
+.dialog > div { max-width: 90%; padding: 14px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 4px 16px #0004; display: flex; flex-direction: column; gap: 12px; }
+.dialog .btns { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Switch-Frontpanel: Ports als Kacheln mit Link-LED, PoE-Leistung und PoE-Schalter */
+.panel { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--port-w, 64px), 1fr)); gap: 6px; padding: 8px; border-radius: 12px; background: color-mix(in srgb, var(--text) 4%, transparent); border: 1px solid var(--line); flex: none; }
+.port { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 5px; border-radius: 8px; background: var(--surface); border: 1px solid transparent; min-width: 0; text-align: center; }
+.port .jack { width: 30px; height: 22px; border-radius: 3px 3px 6px 6px; background: color-mix(in srgb, var(--text) 22%, transparent); position: relative; }
+.port .jack::after { content: ''; position: absolute; left: 9px; right: 9px; bottom: 3px; height: 5px; border-radius: 1px; background: var(--card); opacity: .7; }
+.port.up .jack { background: color-mix(in srgb, var(--ok) 55%, var(--text) 10%); }
+.port .num { font-size: 12px; font-weight: 600; }
+.port .pname { font-size: 10.5px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.port .pw { font-size: 10.5px; color: var(--muted); min-height: 14px; display: inline-flex; align-items: center; gap: 2px; }
+.port.poe .pw { color: var(--warn); }
+.port.poeoff .pw { color: var(--disabled); text-decoration: line-through; }
+button.port { cursor: pointer; }
+button.port:hover:not(:disabled) { border-color: var(--line); }
+.port.busy { border-color: var(--accent); }
+.size-mini .panel { --port-w: 34px; padding: 4px; gap: 3px; }
+.size-mini .port .pname, .size-mini .port .pw { display: none; }
+.size-mini .port .jack { width: 22px; height: 16px; }
+.size-compact .panel { --port-w: 32px; padding: 4px; gap: 3px; }
+.size-compact .port { padding: 4px 2px 3px; }
+.size-compact .port .pname { display: none; }
+.size-compact .port .jack { width: 22px; height: 16px; }
+.size-compact .port .jack::after { left: 6px; right: 6px; }
+.size-compact .port .pw { font-size: 9px; letter-spacing: -.02em; }
+.size-compact .port .pw i, .size-compact .port .pw svg { display: none; }
+.size-compact .port .pw { white-space: nowrap; }
+.size-compact .head { gap: 4px; }
+.size-wide .panel, .size-full .panel { --port-w: 78px; }
+
+/* Topologie: Knoten absolut (Prozent), Linien als SVG darunter */
+.topo { position: relative; flex: 1; min-height: 0; margin: 4px 0; }
+.topo > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.topo path { fill: none; stroke: var(--line); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.topo path.mesh { stroke-dasharray: 5 4; stroke: var(--accent); }
+.node { --ic: 34px; position: absolute; transform: translate(-50%, calc(var(--ic) / -2)); display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 120px; text-align: center; }
+.node .nicon { width: var(--ic); height: var(--ic); border-radius: 50%; display: grid; place-items: center; background: var(--card); border: 2px solid var(--disabled); font-size: 15px; }
+.node.on .nicon { border-color: var(--ok); }
+.node.warn .nicon { border-color: var(--warn); }
+.node.err .nicon { border-color: var(--error); color: var(--error); }
+.node.other .nicon { border-style: dashed; color: var(--muted); }
+.node .nname { font-size: 11.5px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: color-mix(in srgb, var(--card) 85%, transparent); border-radius: 4px; padding: 0 3px; }
+.node .nsub { font-size: 10px; color: var(--muted); white-space: nowrap; background: color-mix(in srgb, var(--card) 85%, transparent); border-radius: 4px; padding: 0 3px; }
+.elabel { position: absolute; transform: translate(4px, 1px); font-size: 9.5px; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.size-compact .node { max-width: 70px; }
+.size-compact .node { --ic: 26px; }
+.size-compact .node .nicon { font-size: 12px; }
+.size-compact .node .nname { font-size: 10px; }
+/* Breit und groß: Symbole und Schrift wachsen mit der Fläche des Diagramms (Container-Einheiten),
+   Knotenbreite höchstens der Abstand zwischen zwei Blättern (--leaves aus topology.js) */
+.topo { container-type: size; }
+.size-wide .node, .size-full .node { --ic: clamp(34px, 7.5cqmin, 64px); max-width: clamp(110px, calc(100cqw / var(--leaves, 4) - 8px), 260px); }
+.size-wide .node .nicon, .size-full .node .nicon { font-size: calc(var(--ic) * 0.43); }
+.size-wide .node .nname, .size-full .node .nname { font-size: clamp(11.5px, 2.6cqmin, 20px); }
+.size-wide .node .nsub, .size-full .node .nsub { font-size: clamp(10px, 2.1cqmin, 16px); }
+.size-wide .elabel, .size-full .elabel { font-size: clamp(9.5px, 2cqmin, 15px); }
+
+/* SSID-Schalter und letzter Alarm */
+.ssids { display: flex; gap: 6px; flex-wrap: wrap; flex: none; }
+.ssid { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--surface); color: var(--disabled); }
+.ssid.on { background: var(--accent); color: var(--on-accent); }
+.ssid.busy { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lastalert { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); flex: none; overflow: hidden; }
+.lastalert span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lastalert i, .lastalert svg { color: var(--warn); }
+.lastalert[data-on] { cursor: pointer; }
+/* Alarmfenster */
+.alertlist { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; font-size: 12.5px; max-width: 640px; }
+.alerthead { font-weight: 600; margin-top: 4px; }
+.alert { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: start; line-height: 1.4; }
+.alert svg { width: 1em; height: 1.4em; color: var(--muted); }
+.alert.warn svg { color: var(--warn); }
+.alert.err svg { color: var(--error); }
+.alert time { color: var(--muted); white-space: nowrap; }
+
+/* Symbole (icons.js ersetzt <i> durch SVG ohne feste Größe) */
+i[class^="fa-"], svg.svg-inline--fa, .nicon svg, .badge svg, .pw svg, .ssid svg, .lastalert svg { width: 1em; height: 1em; flex: none; }
+
+/* Access Point: Funkbänder, Bedienleiste, Signalbalken */
+.bands { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; flex: none; }
+.band { padding: 8px 10px; border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 5px; }
+.band .bhead { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.band .bname { font-weight: 600; }
+.band .bsub { font-size: 11.5px; }
+.band .bar { flex: none; }
+.ctrls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: none; }
+.ctrls .muted { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
+.seg { display: inline-flex; border-radius: 999px; background: var(--surface); padding: 3px; gap: 2px; }
+/* Filterleiste: Segmente links, Schnellfilter rechts */
+.filterbar { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
+.filterbar input[type="search"] { margin-left: auto; width: 160px; font: inherit; font-size: 12.5px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color-scheme: light dark; }
+.seg button { padding: 3px 10px; border-radius: 999px; font-size: 12.5px; white-space: nowrap; }
+.seg button.on { background: var(--accent); color: var(--on-accent); }
+.seg button:hover:not(.on):not(:disabled) { background: var(--line); }
+.tool.active { background: var(--accent); color: var(--on-accent); }
+.tool { display: inline-flex; align-items: center; gap: 6px; }
+.tool.busy, .seg button.busy { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sig { display: inline-flex; align-items: flex-end; gap: 2px; width: 22px; height: 16px; flex: none; }
+.sig i { flex: 1; background: var(--line); border-radius: 1px; }
+.sig i.on { background: var(--ok); }
+.ctrls svg, .tool svg, .seg svg { width: 1em; height: 1em; }
+
+/* Clients: Anwesenheit als Chips, Schaltflächen in Zeilen */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: var(--surface); font-size: 12.5px; color: var(--muted); }
+.chip.on { color: var(--text); }
+.btn { display: inline-grid; place-items: center; min-width: 28px; height: 28px; border-radius: 8px; font-size: 14px; }
+.btn:hover:not(:disabled) { background: var(--line); }
+.btn.danger:hover:not(:disabled) { background: var(--error); color: var(--on-error); }
+.btn.busy { background: var(--accent); color: var(--on-accent); }
+.row .ico { width: 22px; text-align: center; flex: none; color: var(--muted); }
+.row .ico svg, .btn svg, .chip svg { width: 1em; height: 1em; }
+.seg { flex: none; align-self: flex-start; }
+
+/* Detail-Fenster (Port) */
+.sheet > div { min-width: 240px; gap: 10px; }
+.sheethead { font-weight: 600; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; }
+.facts > span:nth-child(odd) { color: var(--muted); }
+.facts .dot { display: inline-block; vertical-align: middle; }
+.acts { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.acts .tool { justify-content: center; padding: 6px 12px; }
+.acts .tool:disabled { opacity: .5; }
+.acts .hint { font-size: 11.5px; display: flex; align-items: center; gap: 4px; }
+.acts svg, .facts svg { width: 1em; height: 1em; }
+.port.inactive .jack { background: color-mix(in srgb, var(--error) 45%, var(--text) 10%); }
+.port.inactive .pw { color: var(--error); }
+.row.click { cursor: pointer; }
+.row.click:hover { background: var(--line); }

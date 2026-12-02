@@ -1,23 +1,293 @@
 <?php
 
 declare(strict_types=1);
-class OmadaSite extends IPSModule
+
+eval('declare(strict_types=1);namespace OmadaSite {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/BufferHelper.php') . '}');
+eval('declare(strict_types=1);namespace OmadaSite {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/DebugHelper.php') . '}');
+
+require_once dirname(__DIR__) . '/libs/OmadaLib.php';
+require_once dirname(__DIR__) . '/libs/OmadaTile.php';
+
+use Omada\Flow;
+use Omada\HTTP;
+use Omada\Site\Api;
+use Omada\Site\Property;
+use Omada\Site\SiteData;
+use Omada\Site\Timer;
+use Omada\Site\Variables;
+
+/**
+ * Instanz für eine Site des Omada Controllers.
+ * Übersicht (Geräte, freie Ports, PoE), Alarme der letzten 24 h, letztes Ereignis aus Syslog/Webhook
+ * und Schalter je SSID. Kachel mit Topologie, SSID-Schaltern und letztem Alarm.
+ *
+ * @author        Michael Tröger <nall4chan@gmail.com>
+ * @copyright     2024-2026 Michael Tröger
+ * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
+ *
+ * @version       0.1
+ *
+ * @method bool SendDebug(string $Message, mixed $Data, int $Format)
+ *
+ * @property array $Names MAC => Name der Geräte und Clients (für lesbare Texte)
+ * @property array $Devices MAC => Name, Typ, Modell, Status aus der Geräteliste (SiteData::DeviceInfo)
+ * @property array $Topology Topologie für die Kachel (SiteData::Topology)
+ * @property array $AlertList Alarme für die Kachel ['open' => ungelöst, 'recent' => gelöst der letzten 24 h]
+ * @property int $TopologyRefresh Zeitpunkt des zuletzt angeforderten Neuaufbaus der Topologie
+ */
+class OmadaSite extends IPSModuleStrict
 {
-    public function Create()
+    use \OmadaSite\BufferHelper;
+    use \OmadaSite\DebugHelper;
+    use \Omada\RequestToIO;
+    use \Omada\VariableWriter;
+    use \Omada\Tile;
+
+    /** Texte des Kachel-Skripts (libs/tile/topology.js). */
+    private const TileTexts = [
+        '%d clients', 'Ch.', 'Port %d', 'Devices connected', 'No topology data yet', 'Switch off %s?', 'Switch on %s?',
+        'Alerts', 'Unresolved', 'Resolved (last 24 h)', 'No unresolved alerts', 'No resolved alerts in the last 24 h',
+        'Not in the topology', 'Disconnected', 'Connected', 'Pending', 'Heartbeat missed', 'Isolated', 'Rebooting', 'Upgrading', 'Provisioning'
+    ];
+
+    /** Seitengröße der SSID-Liste (Maximum der API). */
+    private const SsidPageSize = 100;
+
+    /**
+     * Interne Funktion des SDK.
+     */
+    public function Create(): void
     {
         //Never delete this line!
         parent::Create();
+        $this->RegisterPropertyString(Property::SiteId, '');
+        $this->RegisterPropertyInteger(Property::Interval, 60);
+        $this->RegisterTimer(Timer::Update, 0, 'OMADA_UpdateSite($_IPS["TARGET"]);');
+        $this->Names = [];
+        $this->Devices = [];
+        $this->Topology = [];
+        $this->AlertList = [];
+        $this->TopologyRefresh = 0;
     }
 
-    public function Destroy()
-    {
-        //Never delete this line!
-        parent::Destroy();
-    }
-
-    public function ApplyChanges()
+    /**
+     * Interne Funktion des SDK.
+     */
+    public function ApplyChanges(): void
     {
         //Never delete this line!
         parent::ApplyChanges();
+        $this->Names = [];
+        $this->Devices = [];
+        $this->Topology = [];
+        $this->AlertList = [];
+        $this->TopologyRefresh = 0;
+        $this->RegisterTile();
+        $SiteId = $this->ReadPropertyString(Property::SiteId);
+        $this->SetSummary($SiteId);
+        if ($SiteId === '') {
+            $this->SetReceiveDataFilter('.*"Type":"__none__".*');
+            $this->SetTimerInterval(Timer::Update, 0);
+            $this->SetStatus(IS_INACTIVE);
+            return;
+        }
+        // Nur Daten der eigenen Site von der IO empfangen.
+        $this->SetReceiveDataFilter('.*"' . Flow::SiteId . '":"' . preg_quote($SiteId, '/') . '".*');
+        $this->SetStatus(IS_ACTIVE);
+        $this->SetTimerInterval(Timer::Update, Timer::EventDelay);
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     * Geräte-/Client-Liste (für Namen) und Ereignisse aus Syslog/Webhook.
+     */
+    public function ReceiveData(string $JSONString): string
+    {
+        $Data = json_decode($JSONString, true);
+        switch ($Data[Flow::Type] ?? '') {
+            case Flow::TypeDevices:
+                $this->Devices = SiteData::DeviceInfo($Data[Flow::Data] ?? []);
+                // Zustand der Geräte in der Topologie sofort nachführen (Topologie selbst kommt mit dem Site-Abruf).
+                $Topology = $this->Topology;
+                if (isset($Topology['nodes'])) {
+                    $this->Topology = SiteData::MergeDevices($Topology, $this->Devices);
+                    $this->PushTile();
+                }
+                $this->Names = array_merge($this->Names, SiteData::Names($Data[Flow::Data] ?? []));
+                break;
+            case Flow::TypeClients:
+                $this->Names = array_merge($this->Names, SiteData::Names($Data[Flow::Data] ?? []));
+                break;
+            case Flow::TypeEvent:
+                $this->WriteValues(SiteData::EventValues($Data[Flow::Data] ?? [], $this->Names));
+                $this->PushTile();
+                // Übersicht kurz nach dem Ereignis aktualisieren.
+                $this->SetTimerInterval(Timer::Update, Timer::EventDelay);
+                break;
+        }
+        return '';
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     */
+    public function RequestAction(string $Ident, mixed $Value): void
+    {
+        if ($this->ProcessTileAction($Ident, $Value)) {
+            return;
+        }
+        if (preg_match('/^' . sprintf(Variables::Ssid, '([0-9a-zA-Z]+)') . '$/', $Ident, $Match)) {
+            $this->SetSsidEnabled($Match[1], (bool) $Value);
+            return;
+        }
+        echo $this->Translate('Invalid Ident') . PHP_EOL;
+    }
+
+    public function UpdateSite(): bool
+    {
+        $this->SetTimerInterval(Timer::Update, $this->ReadPropertyInteger(Property::Interval) * 1000);
+        $SiteId = $this->ReadPropertyString(Property::SiteId);
+        if ($SiteId === '') {
+            echo $this->Translate('Site ID is required.') . PHP_EOL;
+            return false;
+        }
+        $Base = 'sites/' . $SiteId . '/';
+        $Now = time();
+        $Requests = [
+            [HTTP::GET, $Base . Api::Overview, '', fn ($Result) => SiteData::OverviewValues($Result)],
+            // Ungelöste Alarme zuerst: ihre IDs werden aus der 24-h-Liste herausgenommen.
+            [HTTP::GET, $Base . Api::Alerts . '?page=1&pageSize=' . Api::AlertListSize . '&filters.resolved=false&filters.timeStart=' . (($Now - Api::UnresolvedPeriod) * 1000) . '&filters.timeEnd=' . ($Now * 1000), '', function ($Result)
+            {
+                $this->AlertList = ['open' => SiteData::AlertList($Result['data'] ?? [], $this->Names), 'recent' => []];
+                return SiteData::UnresolvedValues($Result);
+            }],
+            [HTTP::GET, $Base . Api::Alerts . '?page=1&pageSize=' . Api::AlertListSize . '&filters.timeStart=' . (($Now - Api::AlertPeriod) * 1000) . '&filters.timeEnd=' . ($Now * 1000), '', function ($Result)
+            {
+                $List = $this->AlertList;
+                $List['recent'] = SiteData::AlertList($Result['data'] ?? [], $this->Names, array_column($List['open'] ?? [], 'id'));
+                $this->AlertList = $List;
+                return SiteData::AlertValues($Result, $this->Names);
+            }],
+            [HTTP::GET, $Base . Api::Ssids . '?page=1&pageSize=' . self::SsidPageSize, 'v2', fn ($Result) => SiteData::SsidValues($Result['data'] ?? [])],
+            [HTTP::GET, $Base . Api::Topology, 'v2', function ($Result) use ($Base)
+            {
+                $this->Topology = SiteData::MergeDevices(SiteData::Topology($Result, []), $this->Devices);
+                $this->RefreshTopologyIfIncomplete($Base, $Result);
+                return [];
+            }]
+        ];
+        foreach ($Requests as [$Method, $Path, $ApiVersion, $Convert]) {
+            $Response = $this->RequestToIOSilent($Method, $Path, null, $ApiVersion);
+            if (array_key_exists(Flow::Error, $Response)) {
+                $this->SendDebug('Error', $Path . ': ' . $Response[Flow::Error], 0);
+                echo $Response[Flow::Error] . PHP_EOL;
+                $this->PushTile();
+                return false;
+            }
+            $this->WriteValues($Convert(is_array($Response[Flow::Result]) ? $Response[Flow::Result] : []));
+        }
+        $this->PushTile();
+        return true;
+    }
+
+    /**
+     * Schaltet eine SSID der Site ein oder aus.
+     *
+     * @param string $SsidId ID der SSID (siehe Ident der Variable bzw. SSID-Liste)
+     */
+    public function SetSsidEnabled(string $SsidId, bool $Enable): bool
+    {
+        $SiteId = $this->ReadPropertyString(Property::SiteId);
+        if ($SiteId === '') {
+            echo $this->Translate('Site ID is required.') . PHP_EOL;
+            return false;
+        }
+        if (!preg_match('/^[0-9a-zA-Z]+$/', $SsidId)) {
+            echo $this->Translate('Invalid SSID ID.') . PHP_EOL;
+            return false;
+        }
+        $Path = 'sites/' . $SiteId . '/' . sprintf(Api::SsidEnable, $SsidId);
+        if ($this->RequestToIO(HTTP::PATCH, $Path, ['ssidEnable' => $Enable]) === false) {
+            return false;
+        }
+        $Ident = sprintf(Variables::Ssid, $SsidId);
+        if (@$this->GetIDForIdent($Ident)) {
+            $this->SetValue($Ident, $Enable);
+        }
+        $this->PushTile();
+        return true;
+    }
+
+    /**
+     * Definitionstabelle der Site-Variablen (für VariableWriter).
+     */
+    protected function VariableDefinitions(): array
+    {
+        return Variables::Definitions;
+    }
+    /**
+     * Daten der Kachel: Topologie, Kennzahlen, SSID-Schalter, letzter Alarm und letztes Ereignis.
+     */
+    protected function GetTileData(): array
+    {
+        $Ssids = [];
+        foreach (IPS_GetChildrenIDs($this->InstanceID) as $ChildId) {
+            $Object = IPS_GetObject($ChildId);
+            if (str_starts_with($Object['ObjectIdent'], 'Ssid')) {
+                $Ssids[$Object['ObjectPosition'] * 100000 + $ChildId] = $this->TileVariable($Object['ObjectIdent']);
+            }
+        }
+        ksort($Ssids);
+        return [
+            'topology'   => $this->Topology,
+            'alerts'     => $this->TileVariable(Variables::Alerts),
+            'alertsOpen' => $this->TileVariable(Variables::AlertsUnresolved),
+            'alertList'  => $this->AlertList,
+            'lastAlert'  => $this->TileVariable(Variables::LastAlert),
+            'lastEvent'  => $this->TileVariable(Variables::LastEvent),
+            'ssids'      => array_values(array_filter($Ssids))
+        ];
+    }
+
+    /**
+     * Texte des Kachel-Skripts.
+     */
+    protected function GetTileTextKeys(): array
+    {
+        return self::TileTexts;
+    }
+
+    /**
+     * Kachel-Skript der Site.
+     */
+    protected function GetTileScriptFile(): string
+    {
+        return dirname(__DIR__) . '/libs/tile/topology.js';
+    }
+
+    /**
+     * Liest Übersicht, Alarme, SSIDs und Topologie der Site.
+     * Fehler werden bei jedem Aufruf gemeldet (auch aus dem Timer: Log = Hinweis für den Nutzer).
+     *
+     * @return bool true, wenn alle Abfragen erfolgreich waren
+     */
+    /**
+     * Fordert beim Controller den Neuaufbau der Topologie an, wenn Kanten fehlen (höchstens alle 5 Minuten).
+     * Der Controller ergänzt fehlende Kanten sonst erst, wenn jemand die Topologie in seiner Oberfläche öffnet.
+     * Fehler nur im Debug (optionale Zusatzabfrage).
+     */
+    private function RefreshTopologyIfIncomplete(string $Base, array $Result): void
+    {
+        if (!SiteData::HasMissingUplink($Result) || ((time() - $this->TopologyRefresh) < Api::TopologyRefreshInterval)) {
+            return;
+        }
+        $this->TopologyRefresh = time();
+        $Response = $this->RequestToIOSilent(HTTP::POST, $Base . Api::Topology, null, 'v2');
+        if (array_key_exists(Flow::Error, $Response)) {
+            $this->SendDebug('Topology refresh', $Response[Flow::Error], 0);
+            return;
+        }
+        $this->SendDebug('Topology refresh', 'requested', 0);
+        $this->SetTimerInterval(Timer::Update, Timer::TopologyRefreshDelay);
     }
 }

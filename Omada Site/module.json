@@ -1,15 +1,15 @@
 {
     "id": "{4A7755CB-D758-0FBB-D8BE-98842C9F03F8}",
     "name": "Omada Site",
-    "type": 2,
+    "type": 3,
     "vendor": "TP-Link",
     "aliases": [],
-    "parentRequirements": [],
-    "childRequirements": [
-        "{5F32C2E2-31AC-AAC9-A616-D26B37BD690C}"
+    "parentRequirements": [
+        "{493E30A2-019A-B3BA-2642-083F773B8E56}"
     ],
+    "childRequirements": [],
     "implemented": [
-        "{00845AE9-9C76-DE5D-DA75-6CA93ED103D2}"
+        "{1454367C-E0FB-EB0C-40C3-58E56BE65449}"
     ],
     "prefix": "OMADA",
     "url": "https://github.com/Nall-chan/Omada"

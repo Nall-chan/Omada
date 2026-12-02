@@ -1,0 +1,722 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Variablendefinitionen und Umrechnung der Gerätedaten (ohne Symcon-Abhängigkeit).
+ *
+ * @author        Michael Tröger <nall4chan@gmail.com>
+ * @copyright     2024-2026 Michael Tröger
+ * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
+ *
+ * @version       0.1
+ */
+
+namespace Omada
+{
+    /**
+     * Darstellungen (Werte der gleichnamigen Kernel-Konstanten).
+     * Als eigene Konstanten abgelegt, damit die Mindestversion keine Rolle spielt.
+     */
+    class Presentation
+    {
+        public const ValuePresentation = '{3319437D-7CDE-699D-750A-3C6A3841FA75}';
+        public const Switch = '{60AE6B26-B3E2-BDB1-A3A1-BE232940664B}';
+        public const DateTime = '{497C4845-27FA-6E4F-AE37-5D951D3BDBF9}';
+        public const Enumeration = '{52D9E126-D7D2-2CBB-5E62-4CF7BA7C5D82}';
+    }
+}
+
+namespace Omada\Device
+{
+    use Omada\Presentation;
+
+    /**
+     * Eigenschaften der Geräte-Instanzen.
+     */
+    class Property
+    {
+        public const SiteId = 'SiteId';
+        public const MAC = 'MAC';
+        public const PortTraffic = 'PortTraffic';
+        public const ProtectedPorts = 'ProtectedPorts';
+    }
+
+    /**
+     * Gerätekonfiguration (LED) aller Geräte.
+     */
+    class DeviceConfig
+    {
+        /** Timer zum Lesen der Gerätekonfiguration (LED, bei Switches auch Ports). */
+        public const Timer = 'Config';
+
+        /** Intervall in Sekunden: die Konfiguration ändert sich selten. */
+        public const Interval = 300;
+
+        /** Verzögerung nach dem ersten Polling in Millisekunden. */
+        public const StartDelay = 1000;
+
+        /** Allgemeine Konfiguration (relativ zu sites/{siteId}/, %s = MAC). */
+        public const GeneralAp = 'aps/%s/general-config';
+        public const GeneralSwitch = 'switches/%s/general-config';
+        public const GeneralSwitchEs = 'switches/es/%s/general-config';
+
+        /** Gültige Werte von ledSetting: 0 = aus, 1 = an, 2 = Einstellung der Site. */
+        public const LedModes = [0, 1, 2];
+    }
+
+    /**
+     * Port-Konfiguration der Switches (PoE-Schalter).
+     */
+    class SwitchConfig
+    {
+        /** Pfad der Port-Konfiguration eines Switches (relativ zu sites/{siteId}/). */
+        public const InfoPath = 'switches/%s';
+
+        /** Pfad der Port-Konfiguration eines Agile Series Switches. */
+        public const InfoPathEs = 'switches/es/%s';
+
+        /** Pfad zum Ändern eines Ports. */
+        public const PortPath = 'switches/%s/ports/%d';
+
+        /** Pfad zum Ein-/Ausschalten eines Ports (PUT {"status": 0|1}, ohne Profil-Override, live am ES geprüft). */
+        public const PortStatusPath = 'switches/%s/ports/%d/status';
+
+        /** Topologie der Site (api-version v2) zur Erkennung des Controller-Ports. */
+        public const TopologyPath = 'topology';
+    }
+
+    /**
+     * Status-Codes der Geräte-Instanzen.
+     */
+    class Status
+    {
+        /** Gerät fehlt mehrfach in der Geräteliste des Controllers. */
+        public const NotFound = 201;
+
+        /** Anzahl Abfragen ohne Gerät, bis der Status wechselt. */
+        public const MissingLimit = 3;
+
+        /** Abweichung der Startzeit in Sekunden, ab der sie neu geschrieben wird (Neustart). */
+        public const StartTimeTolerance = 120;
+    }
+
+    /**
+     * Schlüssel einer Variablendefinition.
+     */
+    class Definition
+    {
+        public const Type = 'Type';
+        public const Name = 'Name';
+        public const Position = 'Position';
+        public const Presentation = 'Presentation';
+        public const Action = 'Action';
+    }
+
+    /**
+     * Idents und Definitionen der Statusvariablen.
+     * Idents mit %s/%d sind Vorlagen (Funkband bzw. Port), ebenso die Namen.
+     */
+    class Variables
+    {
+        public const Status = 'Status';
+        public const CpuUtil = 'CpuUtil';
+        public const MemUtil = 'MemUtil';
+        public const RunningSince = 'RunningSince';
+        public const Firmware = 'Firmware';
+        public const IPAddress = 'IPAddress';
+        public const Clients = 'Clients';
+        public const Locate = 'Locate';
+        public const Led = 'Led';
+        public const UploadRate = 'UploadRate';
+        public const DownloadRate = 'DownloadRate';
+        public const RadioUtil = 'Radio%sUtil';
+        public const RadioClients = 'Radio%sClients';
+        public const PoePower = 'PoePower';
+        public const PoeRemain = 'PoeRemain';
+        public const PortLink = 'Port%dLink';
+        public const PortPoe = 'Port%dPoe';
+        public const PortRx = 'Port%dRx';
+        public const PortTx = 'Port%dTx';
+        public const PortPoeEnable = 'Port%dPoeEnable';
+        public const PortEnable = 'Port%dEnable';
+
+        /**
+         * Definitionen je Ident (Vorlage). Beschriftungen werden bei der Registrierung übersetzt.
+         */
+        public const Definitions = [
+            self::Status => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Connection state',
+                Definition::Position     => 1,
+                Definition::Presentation => [
+                    'PRESENTATION'     => Presentation::ValuePresentation,
+                    'ICON'             => 'circle-check',
+                    'INTERVALS_ACTIVE' => true,
+                    'INTERVALS'        => [
+                        ['IntervalMinValue' => 0, 'IntervalMaxValue' => 0, 'ConstantActive' => true, 'ConstantValue' => 'Disconnected', 'ColorActive' => true, 'ColorValue' => self::Red],
+                        ['IntervalMinValue' => 1, 'IntervalMaxValue' => 1, 'ConstantActive' => true, 'ConstantValue' => 'Connected', 'ColorActive' => true, 'ColorValue' => self::Green],
+                        ['IntervalMinValue' => 2, 'IntervalMaxValue' => 2, 'ConstantActive' => true, 'ConstantValue' => 'Pending', 'ColorActive' => true, 'ColorValue' => self::Grey],
+                        ['IntervalMinValue' => 3, 'IntervalMaxValue' => 3, 'ConstantActive' => true, 'ConstantValue' => 'Heartbeat missed', 'ColorActive' => true, 'ColorValue' => self::Orange],
+                        ['IntervalMinValue' => 4, 'IntervalMaxValue' => 4, 'ConstantActive' => true, 'ConstantValue' => 'Isolated', 'ColorActive' => true, 'ColorValue' => self::Orange],
+                        ['IntervalMinValue' => 5, 'IntervalMaxValue' => 5, 'ConstantActive' => true, 'ConstantValue' => 'Rebooting', 'ColorActive' => true, 'ColorValue' => self::Orange],
+                        ['IntervalMinValue' => 6, 'IntervalMaxValue' => 6, 'ConstantActive' => true, 'ConstantValue' => 'Upgrading', 'ColorActive' => true, 'ColorValue' => self::Orange],
+                        ['IntervalMinValue' => 7, 'IntervalMaxValue' => 7, 'ConstantActive' => true, 'ConstantValue' => 'Provisioning', 'ColorActive' => true, 'ColorValue' => self::Grey]
+                    ]
+                ]
+            ],
+            self::CpuUtil => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'CPU utilization',
+                Definition::Position     => 2,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'microchip', 'SUFFIX' => ' %', 'MIN' => 0, 'MAX' => 100]
+            ],
+            self::MemUtil => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Memory utilization',
+                Definition::Position     => 3,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'microchip', 'SUFFIX' => ' %', 'MIN' => 0, 'MAX' => 100]
+            ],
+            self::RunningSince => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Running since',
+                Definition::Position     => 4,
+                Definition::Presentation => ['PRESENTATION' => Presentation::DateTime, 'DATE' => 1, 'MONTH_TEXT' => false, 'DAY_OF_THE_WEEK' => false, 'TIME' => 1]
+            ],
+            self::Firmware => [
+                Definition::Type         => VARIABLETYPE_STRING,
+                Definition::Name         => 'Firmware version',
+                Definition::Position     => 5,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'barcode']
+            ],
+            self::IPAddress => [
+                Definition::Type         => VARIABLETYPE_STRING,
+                Definition::Name         => 'IP address',
+                Definition::Position     => 6,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'list']
+            ],
+            self::Clients => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Connected clients',
+                Definition::Position     => 7,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'list']
+            ],
+            self::Locate => [
+                Definition::Type         => VARIABLETYPE_BOOLEAN,
+                Definition::Name         => 'Locate',
+                Definition::Position     => 8,
+                Definition::Action       => true,
+                Definition::Presentation => ['PRESENTATION' => Presentation::Switch]
+            ],
+            self::Led => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'LED',
+                Definition::Position     => 9,
+                Definition::Action       => true,
+                Definition::Presentation => [
+                    'PRESENTATION' => Presentation::Enumeration,
+                    'ICON'         => 'lightbulb',
+                    'OPTIONS'      => [
+                        ['Value' => 0, 'Caption' => 'Off', 'IconActive' => false, 'IconValue' => '', 'Color' => -1],
+                        ['Value' => 1, 'Caption' => 'On', 'IconActive' => false, 'IconValue' => '', 'Color' => -1],
+                        ['Value' => 2, 'Caption' => 'Site setting', 'IconActive' => false, 'IconValue' => '', 'Color' => -1]
+                    ]
+                ]
+            ],
+            self::UploadRate => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'Upload rate',
+                Definition::Position     => 10,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'wifi', 'SUFFIX' => ' Mbit/s', 'DIGITS' => 2]
+            ],
+            self::DownloadRate => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'Download rate',
+                Definition::Position     => 11,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'wifi', 'SUFFIX' => ' Mbit/s', 'DIGITS' => 2]
+            ],
+            self::RadioUtil => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Channel utilization %s',
+                Definition::Position     => 20,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'wifi', 'SUFFIX' => ' %', 'MIN' => 0, 'MAX' => 100]
+            ],
+            self::RadioClients => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Clients %s',
+                Definition::Position     => 21,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'wifi']
+            ],
+            self::PoePower => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'PoE power',
+                Definition::Position     => 30,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'bolt', 'SUFFIX' => ' W', 'DIGITS' => 1]
+            ],
+            self::PoeRemain => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'PoE power remaining',
+                Definition::Position     => 31,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'bolt', 'SUFFIX' => ' W', 'DIGITS' => 1]
+            ],
+            self::PortLink => [
+                Definition::Type         => VARIABLETYPE_BOOLEAN,
+                Definition::Name         => 'Port %d link',
+                Definition::Position     => 100,
+                Definition::Presentation => [
+                    'PRESENTATION' => Presentation::ValuePresentation,
+                    'ICON'         => 'circle-check',
+                    'OPTIONS'      => [
+                        ['Value' => false, 'Caption' => 'Down', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Grey, 'ContentColorActive' => false],
+                        ['Value' => true, 'Caption' => 'Up', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                    ]
+                ]
+            ],
+            self::PortPoe => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'Port %d PoE power',
+                Definition::Position     => 101,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'bolt', 'SUFFIX' => ' W', 'DIGITS' => 1]
+            ],
+            self::PortRx => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'Port %d receive rate',
+                Definition::Position     => 102,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'SUFFIX' => ' Mbit/s', 'DIGITS' => 2]
+            ],
+            self::PortTx => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'Port %d transmit rate',
+                Definition::Position     => 103,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'SUFFIX' => ' Mbit/s', 'DIGITS' => 2]
+            ],
+            self::PortPoeEnable => [
+                Definition::Type         => VARIABLETYPE_BOOLEAN,
+                Definition::Name         => 'Port %d PoE',
+                Definition::Position     => 104,
+                Definition::Action       => true,
+                Definition::Presentation => ['PRESENTATION' => Presentation::Switch, 'ICON_TRUE' => 'bolt', 'ICON_FALSE' => 'bolt', 'USE_ICON_FALSE' => false]
+            ],
+            self::PortEnable => [
+                Definition::Type         => VARIABLETYPE_BOOLEAN,
+                Definition::Name         => 'Port %d active',
+                Definition::Position     => 105,
+                Definition::Action       => true,
+                Definition::Presentation => ['PRESENTATION' => Presentation::Switch, 'ICON_TRUE' => 'network-wired', 'ICON_FALSE' => 'network-wired', 'USE_ICON_FALSE' => false]
+            ]
+        ];
+
+        /** Farben der Wertanzeige. */
+        private const Green = 0x19D400;
+        private const Red = 0xF54F43;
+        private const Orange = 0xFF9800;
+        private const Grey = 0x808080;
+
+        /**
+         * Konkreter Ident aus Vorlage und Argument.
+         */
+        public static function Ident(string $Template, string|int|null $Argument): string
+        {
+            return ($Argument === null) ? $Template : sprintf($Template, $Argument);
+        }
+
+        /**
+         * Position einer Variable; Portvariablen werden je Port nach hinten sortiert.
+         */
+        public static function Position(string $Template, string|int|null $Argument): int
+        {
+            $Position = self::Definitions[$Template][Definition::Position];
+            if (is_int($Argument) && ($Position >= 100)) {
+                return $Position + ($Argument * 10);
+            }
+            if (is_string($Argument)) {
+                return $Position + (int) array_search($Argument, array_column(DeviceData::Radios, 0), true) * 2;
+            }
+            return $Position;
+        }
+    }
+
+    /**
+     * Umrechnung der Einträge aus GET sites/{siteId}/devices in Variablenwerte.
+     *
+     * Alle Funktionen liefern [konkreter Ident => [Vorlage, Argument, Wert]] und
+     * nur Werte, die der Controller tatsächlich mitliefert (fehlend ≠ 0).
+     */
+    class DeviceData
+    {
+        /**
+         * Funkmodule: Schlüssel in apInfo => [Ident-Teil, Anzeigename, radioId der Clients].
+         * radioId laut Doku: 0 = 2,4 GHz, 1 = 5 GHz-1, 2 = 5 GHz-2, 3 = 6 GHz.
+         */
+        public const Radios = [
+            'radio2g'  => ['2g', '2.4 GHz', 0],
+            'radio5g'  => ['5g', '5 GHz', 1],
+            'radio5g2' => ['5g2', '5 GHz-2', 2],
+            'radio6g'  => ['6g', '6 GHz', 3]
+        ];
+
+        /** Umrechnung Byte/s in Mbit/s. */
+        private const BytesToMbit = 8 / 1000000;
+
+        /**
+         * Laufzeit aus der Textform des Controllers in Sekunden.
+         * Formate: "15day(s) 54m 6s", "99day(s) 6h 56m 44s", "0 days 00:44:09".
+         *
+         * @return int|null null, wenn der Text nicht erkannt wird
+         */
+        public static function ParseUptime(string $Uptime): ?int
+        {
+            $Seconds = 0;
+            $Found = false;
+            if (preg_match('/(\d+)\s*day/i', $Uptime, $Match)) {
+                $Seconds += (int) $Match[1] * 86400;
+                $Found = true;
+            }
+            if (preg_match('/(\d+):(\d{2}):(\d{2})/', $Uptime, $Match)) {
+                return $Seconds + ((int) $Match[1] * 3600) + ((int) $Match[2] * 60) + (int) $Match[3];
+            }
+            foreach (['h' => 3600, 'm' => 60, 's' => 1] as $Unit => $Factor) {
+                if (preg_match('/(\d+)' . $Unit . '\b/', $Uptime, $Match)) {
+                    $Seconds += (int) $Match[1] * $Factor;
+                    $Found = true;
+                }
+            }
+            return $Found ? $Seconds : null;
+        }
+
+        /**
+         * Werte, die jedes Gerät liefert.
+         */
+        public static function CommonValues(array $Device): array
+        {
+            $Values = [];
+            self::Add($Values, Variables::Status, null, \Omada\Api\Protocol::EffectiveStatus($Device['status'] ?? null, $Device['detailStatus'] ?? null), 'int');
+            self::Add($Values, Variables::CpuUtil, null, $Device['cpuUtil'] ?? null, 'int');
+            self::Add($Values, Variables::MemUtil, null, $Device['memUtil'] ?? null, 'int');
+            self::Add($Values, Variables::Firmware, null, $Device['firmwareVersion'] ?? null, 'string');
+            self::Add($Values, Variables::IPAddress, null, $Device['ip'] ?? null, 'string');
+            // Startzeit = letzter Kontakt (ms) - Laufzeit; bleibt zwischen den Abfragen stabil.
+            $Uptime = is_string($Device['uptime'] ?? null) ? self::ParseUptime($Device['uptime']) : null;
+            if (($Uptime !== null) && is_numeric($Device['lastSeen'] ?? null)) {
+                self::Add($Values, Variables::RunningSince, null, intdiv((int) $Device['lastSeen'], 1000) - $Uptime, 'int');
+            }
+            return $Values;
+        }
+
+        /**
+         * Werte eines Access Points (apInfo). Raten laut Doku in Byte/s, hier Mbit/s.
+         * Kanalauslastung = txUtil + rxUtil + interUtil (Anteile der Sendezeit in %, Summe begrenzt auf 100).
+         */
+        public static function AccessPointValues(array $Device): array
+        {
+            $Values = [];
+            $Info = $Device['apInfo'] ?? null;
+            if (!is_array($Info)) {
+                return $Values;
+            }
+            if (is_numeric($Info['uploadRate'] ?? null)) {
+                self::Add($Values, Variables::UploadRate, null, $Info['uploadRate'] * self::BytesToMbit, 'float');
+            }
+            if (is_numeric($Info['downloadRate'] ?? null)) {
+                self::Add($Values, Variables::DownloadRate, null, $Info['downloadRate'] * self::BytesToMbit, 'float');
+            }
+            foreach (self::Radios as $Key => [$Band]) {
+                $Radio = $Info[$Key] ?? null;
+                if (!is_array($Radio) || !is_numeric($Radio['txUtil'] ?? null)) {
+                    continue;
+                }
+                $Util = (int) $Radio['txUtil'] + (int) ($Radio['rxUtil'] ?? 0) + (int) ($Radio['interUtil'] ?? 0);
+                self::Add($Values, Variables::RadioUtil, $Band, min(100, $Util), 'int');
+            }
+            return $Values;
+        }
+
+        /**
+         * Funkbänder, die ein Access Point meldet (Ident-Teile).
+         */
+        public static function RadioBands(array $Device): array
+        {
+            $Bands = [];
+            foreach (self::Radios as $Key => [$Band]) {
+                if (is_array($Device['apInfo'][$Key] ?? null)) {
+                    $Bands[] = $Band;
+                }
+            }
+            return $Bands;
+        }
+
+        /**
+         * Werte eines Switches (oswInfo).
+         * PoE laut Live-Daten in W (poePower), V und mA; poeTotalPower = Budget, poeRemain = Rest.
+         * Portraten ohne Einheit in der Doku; Plausibilität mit txBytes/Laufzeit ergibt Byte/s.
+         *
+         * @param bool $Traffic auch Empfangs- und Senderate je Port
+         */
+        public static function SwitchValues(array $Device, bool $Traffic): array
+        {
+            $Values = [];
+            $Info = $Device['oswInfo'] ?? null;
+            if (!is_array($Info)) {
+                return $Values;
+            }
+            if (is_numeric($Info['poeTotalPower'] ?? null) && is_numeric($Info['poeRemain'] ?? null)) {
+                self::Add($Values, Variables::PoePower, null, $Info['poeTotalPower'] - $Info['poeRemain'], 'float');
+                self::Add($Values, Variables::PoeRemain, null, $Info['poeRemain'], 'float');
+            }
+            foreach ($Info['oswPortsSettings'] ?? [] as $Port) {
+                if (!is_numeric($Port['port'] ?? null)) {
+                    continue;
+                }
+                $Number = (int) $Port['port'];
+                if (is_numeric($Port['portStatus']['linkStatus'] ?? null)) {
+                    self::Add($Values, Variables::PortLink, $Number, ((int) $Port['portStatus']['linkStatus']) === 1, 'bool');
+                }
+                // Ports ohne PoE liefern die Felder nicht.
+                self::Add($Values, Variables::PortPoe, $Number, $Port['poePower'] ?? null, 'float');
+                if ($Traffic) {
+                    if (is_numeric($Port['rxRate'] ?? null)) {
+                        self::Add($Values, Variables::PortRx, $Number, $Port['rxRate'] * self::BytesToMbit, 'float');
+                    }
+                    if (is_numeric($Port['txRate'] ?? null)) {
+                        self::Add($Values, Variables::PortTx, $Number, $Port['txRate'] * self::BytesToMbit, 'float');
+                    }
+                }
+            }
+            return $Values;
+        }
+
+        /**
+         * Alle Ports eines Switches aus der Geräteliste.
+         *
+         * @return int[]
+         */
+        public static function SwitchPorts(array $Device): array
+        {
+            $Ports = [];
+            foreach ($Device['oswInfo']['oswPortsSettings'] ?? [] as $Port) {
+                if (is_numeric($Port['port'] ?? null)) {
+                    $Ports[] = (int) $Port['port'];
+                }
+            }
+            return $Ports;
+        }
+
+        /**
+         * Ports mit PoE (nur sie liefern poePower in der Geräteliste).
+         *
+         * @return int[]
+         */
+        public static function PoePorts(array $Device): array
+        {
+            $Ports = [];
+            foreach ($Device['oswInfo']['oswPortsSettings'] ?? [] as $Port) {
+                if (is_numeric($Port['port'] ?? null) && array_key_exists('poePower', $Port)) {
+                    $Ports[] = (int) $Port['port'];
+                }
+            }
+            return $Ports;
+        }
+
+        /**
+         * PoE-Schalter und Profile aus der Port-Konfiguration
+         * (GET switches/{mac} bzw. switches/es/{mac}: portList[port, profileId, poeMode]; poeMode 1 = an, 0 = aus).
+         *
+         * @param int[] $PoePorts nur diese Ports bekommen einen Schalter
+         *
+         * @return array ['Values' => Werte wie SwitchValues, 'Profiles' => Port => profileId, 'Names' => Port => Name]
+         */
+        public static function PortConfig(array $Info, array $PoePorts): array
+        {
+            $Values = [];
+            $Profiles = [];
+            $Names = [];
+            foreach ($Info['portList'] ?? [] as $Port) {
+                if (!is_numeric($Port['port'] ?? null)) {
+                    continue;
+                }
+                $Number = (int) $Port['port'];
+                if (isset($Port['profileId'])) {
+                    $Profiles[$Number] = (string) $Port['profileId'];
+                }
+                if (isset($Port['name'])) {
+                    $Names[$Number] = (string) $Port['name'];
+                }
+                if (in_array($Number, $PoePorts, true) && is_numeric($Port['poeMode'] ?? null)) {
+                    self::Add($Values, Variables::PortPoeEnable, $Number, ((int) $Port['poeMode']) === 1, 'bool');
+                }
+                // status laut Doku nur gültig, wenn der Port nicht in einem LAG ist (0 = aus, 1 = an)
+                if (is_numeric($Port['status'] ?? null) && !($Port['lagPort'] ?? false)) {
+                    self::Add($Values, Variables::PortEnable, $Number, ((int) $Port['status']) === 1, 'bool');
+                }
+            }
+            return ['Values' => $Values, 'Profiles' => $Profiles, 'Names' => $Names];
+        }
+
+        /**
+         * Ports des Switches, an denen der Controller angeschlossen ist (GET topology, api-version v2):
+         * Knoten vom Typ „omada controller“ mit Kante vom Switch und Uplink-Port.
+         *
+         * @return int[]
+         */
+        public static function ControllerPorts(array $Topology, string $Mac): array
+        {
+            $Mac = strtoupper($Mac);
+            $Children = [];
+            foreach ($Topology['topologyEdges'] ?? [] as $Edge) {
+                if (strtoupper((string) ($Edge['upLinkMac'] ?? '')) === $Mac) {
+                    $Children[] = strtoupper((string) ($Edge['downLinkMac'] ?? ''));
+                }
+            }
+            $Ports = [];
+            foreach ($Topology['topologyNodes'] ?? [] as $Node) {
+                if ((($Node['type'] ?? '') === 'omada controller') && in_array(strtoupper((string) ($Node['mac'] ?? '')), $Children, true)
+                    && is_numeric($Node['wiredUpLink']['upLinkPort']['port'] ?? null)) {
+                    $Ports[] = (int) $Node['wiredUpLink']['upLinkPort']['port'];
+                }
+            }
+            return $Ports;
+        }
+
+        /**
+         * Geschützte Ports aus der Eigenschaft (z.B. „6, 8“).
+         *
+         * @return int[]
+         */
+        public static function ParsePorts(string $List): array
+        {
+            $Ports = [];
+            foreach (preg_split('/[^0-9]+/', $List, -1, PREG_SPLIT_NO_EMPTY) as $Port) {
+                $Ports[] = (int) $Port;
+            }
+            return array_values(array_unique($Ports));
+        }
+
+        /**
+         * Body zum Schalten von PoE (PATCH switches/{mac}/ports/{port}).
+         * Der ES-Switch lehnt PUT …/poe-mode und …/profile-override ab (-1001), PATCH mit
+         * profileOverrideEnable funktioniert (live geprüft). Ohne Profil-Override ignoriert der Controller poe.
+         */
+        public static function PoeBody(string $ProfileId, bool $Enable): array
+        {
+            return ['profileId' => $ProfileId, 'profileOverrideEnable' => true, 'poe' => $Enable ? 1 : 0];
+        }
+
+        /**
+         * LED-Einstellung aus GET …/general-config (ledSetting 0/1/2).
+         */
+        public static function LedValues(array $General): array
+        {
+            $Values = [];
+            if (in_array($General['ledSetting'] ?? null, DeviceConfig::LedModes, true)) {
+                self::Add($Values, Variables::Led, null, $General['ledSetting'], 'int');
+            }
+            return $Values;
+        }
+
+        /**
+         * WLAN-Clients eines Access Points für die Kachel (Online-Liste aus GET sites/{siteId}/clients).
+         * Verbindungsrate rxRate/txRate der Liste in kbit/s (Plausibilität: 150000 bei 2,4 GHz 11n = 150 Mbit/s).
+         *
+         * @return array Liste [name, mac, band, ssid, rssi, signal, rate (Mbit/s), uptime (s), guest]
+         */
+        public static function ApClients(array $Clients, string $Mac): array
+        {
+            $Mac = strtoupper($Mac);
+            $Bands = array_column(self::Radios, 1, 2);
+            $Result = [];
+            foreach ($Clients as $Client) {
+                if ((($Client['active'] ?? true) !== true) || !($Client['wireless'] ?? false) || (strtoupper((string) ($Client['apMac'] ?? '')) !== $Mac)) {
+                    continue;
+                }
+                $Result[] = [
+                    'name'   => (string) ($Client['name'] ?? ($Client['mac'] ?? '')),
+                    'mac'    => strtoupper((string) ($Client['mac'] ?? '')),
+                    'band'   => $Bands[(int) ($Client['radioId'] ?? -1)] ?? '',
+                    'ssid'   => (string) ($Client['ssid'] ?? ''),
+                    'rssi'   => is_numeric($Client['rssi'] ?? null) ? (int) $Client['rssi'] : null,
+                    'signal' => is_numeric($Client['signalLevel'] ?? null) ? (int) $Client['signalLevel'] : null,
+                    'rate'   => is_numeric($Client['rxRate'] ?? null) ? round($Client['rxRate'] / 1000, 1) : null,
+                    'uptime' => is_numeric($Client['uptime'] ?? null) ? (int) $Client['uptime'] : null,
+                    'guest'  => (bool) ($Client['guest'] ?? false)
+                ];
+            }
+            usort($Result, fn ($A, $B) => strcasecmp($A['name'], $B['name']));
+            return $Result;
+        }
+
+        /**
+         * Anzahl der Online-Clients an einem Gerät (Liste aus GET sites/{siteId}/clients).
+         *
+         * @param array $Clients Einträge der Client-Liste
+         * @param string $Mac    MAC des Geräts (Schreibweise wie in der API)
+         * @param array $Bands   Funkbänder des Geräts (nur Access Points)
+         */
+        public static function ClientValues(array $Clients, string $Mac, array $Bands): array
+        {
+            $Mac = strtoupper($Mac);
+            $Total = 0;
+            $PerRadio = array_fill_keys(array_column(self::Radios, 2), 0);
+            foreach ($Clients as $Client) {
+                if (($Client['active'] ?? true) !== true) {
+                    continue;
+                }
+                $Wireless = (bool) ($Client['wireless'] ?? false);
+                $Device = strtoupper((string) ($Wireless ? ($Client['apMac'] ?? '') : ($Client['switchMac'] ?? '')));
+                if ($Device !== $Mac) {
+                    continue;
+                }
+                $Total++;
+                if ($Wireless && array_key_exists((int) ($Client['radioId'] ?? -1), $PerRadio)) {
+                    $PerRadio[(int) $Client['radioId']]++;
+                }
+            }
+            $Values = [];
+            self::Add($Values, Variables::Clients, null, $Total, 'int');
+            foreach (self::Radios as [$Band, , $RadioId]) {
+                if (in_array($Band, $Bands, true)) {
+                    self::Add($Values, Variables::RadioClients, $Band, $PerRadio[$RadioId], 'int');
+                }
+            }
+            return $Values;
+        }
+
+        /**
+         * Anzeigename eines Funkbands (für Variablennamen).
+         */
+        public static function BandName(string $Band): string
+        {
+            foreach (self::Radios as [$Key, $Name]) {
+                if ($Key === $Band) {
+                    return $Name;
+                }
+            }
+            return $Band;
+        }
+
+        /**
+         * Fügt einen Wert hinzu, wenn er vorhanden ist, und wandelt ihn in den Variablentyp.
+         */
+        private static function Add(array &$Values, string $Template, string|int|null $Argument, mixed $Value, string $Type): void
+        {
+            if (($Value === null) || (($Type !== 'string') && ($Type !== 'bool') && !is_numeric($Value))) {
+                return;
+            }
+            switch ($Type) {
+                case 'int':
+                    $Value = (int) $Value;
+                    break;
+                case 'float':
+                    $Value = round((float) $Value, 3);
+                    break;
+                case 'bool':
+                    $Value = (bool) $Value;
+                    break;
+                default:
+                    $Value = (string) $Value;
+            }
+            // Funkbänder im Namen mit Anzeigenamen (2.4 GHz), Ports mit Nummer.
+            $NameArgument = is_string($Argument) ? self::BandName($Argument) : $Argument;
+            $Values[Variables::Ident($Template, $Argument)] = [$Template, $Argument, $Value, $NameArgument, Variables::Position($Template, $Argument)];
+        }
+    }
+}

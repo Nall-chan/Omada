@@ -2,163 +2,338 @@
 
 declare(strict_types=1);
 
-require_once dirname(__DIR__) . '/libs/OmadaDevice.php';
+eval('declare(strict_types=1);namespace OmadaClients {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/BufferHelper.php') . '}');
+
+require_once dirname(__DIR__) . '/libs/OmadaLib.php';
+require_once dirname(__DIR__) . '/libs/OmadaTile.php';
+
+use Omada\Clients\Api;
+use Omada\Clients\ClientList;
+use Omada\Clients\Presence;
+use Omada\Clients\Property;
+use Omada\Clients\Variables;
+use Omada\Flow;
+use Omada\HTTP;
 
 /**
- * OmadaClients
+ * Clients einer Site des Omada Controllers.
+ * Zählt die Online-Clients (gesamt, WLAN, LAN, Gäste) und meldet die Anwesenheit ausgewählter Clients.
+ * Daten aus dem Polling der Omada IO; Syslog-/Webhook-Ereignisse „online“ wirken sofort.
+ * Clients sperren, entsperren und neu verbinden; Kachel mit Client-Liste und Anwesenheit.
  *
- * @method void RegisterAttributeArray(string $name, array $Value, int $Size = 0)
- * @method array ReadAttributeArray(string $name)
- * @method void WriteAttributeArray(string $name, mixed $value)
- * @property bool $ShowVariableWarning
+ * @author        Michael Tröger <nall4chan@gmail.com>
+ * @copyright     2024-2026 Michael Tröger
+ * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
+ *
+ * @version       0.1
+ *
+ * @property array $Online Online-Clients kompakt (ClientList::Online)
+ * @property array $Blocked gesperrte Clients (ClientList::Blocked)
  */
-class OmadaClients extends \Omada\OmadaDevice
+class OmadaClients extends IPSModuleStrict
 {
+    use \OmadaClients\BufferHelper;
+    use \Omada\RequestToIO;
+    use \Omada\Tile;
+
+    /** Texte des Kachel-Skripts (libs/tile/clients.js). */
+    private const TileTexts = ['Clients online', 'Wireless', 'Wired', 'Guest', 'Present', 'Absent', 'Blocked', 'Block', 'Unblock', 'Reconnect', 'Port %d', 'Block %s?', 'Unblock %s?', 'Reconnect %s?', 'No clients', 'Search'];
+
+    /** Seitengröße der Client-Liste im Formular (Maximum der API). */
+    private const PageSize = 1000;
+
+    /**
+     * Interne Funktion des SDK.
+     */
     public function Create(): void
     {
         //Never delete this line!
         parent::Create();
-        $this->RegisterAttributeArray(\Omada\Clients\Attribute::LockedStateVariables, []);
+        $this->RegisterPropertyString(Property::SiteId, '');
+        $this->RegisterPropertyString(Property::Tracked, '[]');
+        $this->RegisterTimer(Api::Timer, 0, 'OMADA_UpdateBlockedClients($_IPS["TARGET"]);');
+        $this->Online = [];
+        $this->Blocked = [];
     }
 
+    /**
+     * Interne Funktion des SDK.
+     */
     public function ApplyChanges(): void
     {
         //Never delete this line!
         parent::ApplyChanges();
-        $this->SetTimerInterval(\Omada\Device\Timer::UpdateInfo, $this->ReadPropertyInteger(\Omada\Device\Property::UpdateInterval) * 1000);
+        $this->Online = [];
+        $this->Blocked = [];
+        $this->RegisterTile();
+        $SiteId = $this->ReadPropertyString(Property::SiteId);
+        $this->SetSummary($SiteId);
+        if ($SiteId === '') {
+            $this->SetReceiveDataFilter('.*"Type":"__none__".*');
+            $this->SetTimerInterval(Api::Timer, 0);
+            $this->SetStatus(IS_INACTIVE);
+            return;
+        }
+        // Gesperrte Clients kurz nach dem Start, danach im eigenen Intervall lesen.
+        $this->SetTimerInterval(Api::Timer, 2000);
+        foreach (Variables::Definitions as $Ident => [$Name, $Position, $Icon]) {
+            $this->RegisterVariableInteger($Ident, $this->Translate($Name), Variables::Presentation($Icon), $Position);
+        }
+        $this->MaintainPresenceVariables();
+        // Nur Client-Liste und Ereignisse der eigenen Site von der IO empfangen.
+        $this->SetReceiveDataFilter('.*"' . Flow::SiteId . '":"' . preg_quote($SiteId, '/') . '".*"' . Flow::Type . '":"(' . Flow::TypeClients . '|' . Flow::TypeEvent . ')".*');
+        $this->SetStatus(IS_ACTIVE);
     }
 
-    public function UpdateInfo(): bool
+    /**
+     * Interne Funktion des SDK.
+     * Client-Liste der Site aus dem Polling der IO bzw. Ereignis aus Syslog/Webhook.
+     */
+    public function ReceiveData(string $JSONString): string
     {
-        $this->GetInfo();
+        $Data = json_decode($JSONString, true);
+        switch ($Data[Flow::Type] ?? '') {
+            case Flow::TypeClients:
+                $List = $Data[Flow::Data] ?? [];
+                foreach (Variables::Count($List) as $Ident => $Value) {
+                    $this->SetValue($Ident, $Value);
+                }
+                $Tracked = Presence::TrackedClients($this->ReadPropertyString(Property::Tracked));
+                foreach (Presence::FromOnlineList($List, array_keys($Tracked)) as $Mac => $Present) {
+                    $this->SetPresence($Mac, $Present);
+                }
+                $this->Online = ClientList::Online($List);
+                $this->PushTile();
+                break;
+            case Flow::TypeEvent:
+                // Nur „online“ sofort übernehmen. „offline“ klärt die Abfrage, die die IO
+                // kurz nach jedem Ereignis startet (sonst kurze Abwesenheit beim Roaming).
+                $Event = $Data[Flow::Data] ?? [];
+                if (($Event['Online'] ?? false) === true) {
+                    $Mac = Presence::NormalizeMac((string) ($Event['Client'] ?? ''));
+                    if (array_key_exists($Mac, Presence::TrackedClients($this->ReadPropertyString(Property::Tracked)))) {
+                        $this->SendDebug('Event online', $Mac, 0);
+                        $this->SetPresence($Mac, true);
+                        $this->PushTile();
+                    }
+                }
+                break;
+        }
+        return '';
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     * Bedienung aus der Kachel (Wert = MAC des Clients).
+     */
+    public function RequestAction(string $Ident, mixed $Value): void
+    {
+        if ($this->ProcessTileAction($Ident, $Value)) {
+            return;
+        }
+        switch ($Ident) {
+            case Api::TileBlock:
+                $this->BlockClient((string) $Value);
+                return;
+            case Api::TileUnblock:
+                $this->UnblockClient((string) $Value);
+                return;
+            case Api::TileReconnect:
+                $this->ReconnectClient((string) $Value);
+                return;
+        }
+        echo $this->Translate('Invalid Ident') . PHP_EOL;
+    }
+
+    /**
+     * Sperrt einen Client (kein Zugang mehr zum Netz).
+     *
+     * @param string $Mac MAC des Clients (AA-BB-CC-DD-EE-FF oder mit Doppelpunkten)
+     */
+    public function BlockClient(string $Mac): bool
+    {
+        return $this->ClientCommand(Api::Block, $Mac);
+    }
+
+    /**
+     * Hebt die Sperre eines Clients auf.
+     */
+    public function UnblockClient(string $Mac): bool
+    {
+        return $this->ClientCommand(Api::Unblock, $Mac);
+    }
+
+    /**
+     * Trennt einen WLAN-Client, damit er sich neu verbindet.
+     */
+    public function ReconnectClient(string $Mac): bool
+    {
+        return $this->ClientCommand(Api::Reconnect, $Mac);
+    }
+
+    /**
+     * Liest die gesperrten Clients (für die Kachel).
+     * Fehler werden bei jedem Aufruf gemeldet (auch aus dem Timer).
+     */
+    public function UpdateBlockedClients(): bool
+    {
+        $this->SetTimerInterval(Api::Timer, Api::Interval * 1000);
+        $SiteId = $this->ReadPropertyString(Property::SiteId);
+        if ($SiteId === '') {
+            echo $this->Translate('Site ID is required.') . PHP_EOL;
+            return false;
+        }
+        $Result = $this->RequestToIO(HTTP::POST, 'sites/' . $SiteId . '/' . Api::Clients, ['page' => 1, 'pageSize' => self::PageSize, 'scope' => Api::ScopeBlocked], 'v2');
+        if (!is_array($Result)) {
+            return false;
+        }
+        $this->Blocked = ClientList::Blocked($Result['data'] ?? []);
+        $this->PushTile();
         return true;
     }
 
-    public function GetInfo(): array|false
-    {
-        $Post = [
-            'page'         => 1,
-            'pageSize'     => 1000,
-            'scope'        => 0
-        ];
-        $Url = 'sites/' . $this->ReadPropertyString(\Omada\Device\Property::SiteId) . '/clients';
-        $this->SendDebug('GetInfo Get', $Url, 0);
-        $Data = json_encode(['DataID' => \Omada\GUID::SendToIO, 'URI' => $Url, 'Version' => 2,  'Method' => \Omada\HTTP::POST, 'Data' => $Post]);
-        $this->SendDebug('SendDataToParent', $Data, 0);
-        $Response = $this->SendDataToParent($Data);
-        $this->SendDebug('GetInfo Result', $Response, 0);
-        if ($Response !== false) {
-            $Response = unserialize($Response);
-            // prüfen totalRows == 1000 dann noch mal.
-            /*
-                    "clientStat": {
-            "total": 21,
-            "wireless": 21,
-            "wired": 0,
-            "num2g": 13,
-            "num5g": 8,
-            "num6g": 0,
-            "numUser": 21,
-            "numGuest": 0,
-            "numWirelessUser": 21,
-            "numWirelessGuest": 0,
-            "num2gUser": 13,
-            "num5gUser": 8,
-            "num6gUser": 0,
-            "num2gGuest": 0,
-            "num5gGuest": 0,
-            "num6gGuest": 0,
-            "poor": 0,
-            "fair": 0,
-            "noData": 21,
-            "good": 0
-        }
-             */
-            $this->SendDebug('GetInfo Result', json_encode($Response), 0);
-            return $Response['data'];
-        }
-        return false;
-    }
-    public function RequestAction($Ident, $Value)   : void
-    {
-        switch ($Ident) {
-            case 'VariablePanel':
-                if ($this->ShowVariableWarning) {
-                    $this->UpdateFormField('ErrorPopup', 'visible', true);
-                    $this->UpdateFormField('ErrorTitle', 'caption', 'Attention!');
-                    $this->UpdateFormField('ErrorText', 'caption', 'Deselecting a variable will delete it immediately.');
-                    $this->ShowVariableWarning = false;
-                }
-                return;
-            case 'ChangeVariableEnabled':
-                list($VariableIdent, $Enabled) = json_decode($Value, true);
-                $LockedStateVariables = $this->ReadAttributeArray(\Omada\Clients\Attribute::LockedStateVariables);
-                if ($Enabled) {
-                    $Index = array_search($VariableIdent, $LockedStateVariables);
-                    if ($Index !== false) {
-                        unset($LockedStateVariables[$Index]);
-                        $this->WriteAttributeArray(\Omada\Clients\Attribute::LockedStateVariables, $LockedStateVariables);
-                    }
-                } else {
-                    if (!in_array($VariableIdent, $LockedStateVariables)) {
-                        $LockedStateVariables[] = $VariableIdent;
-                        $this->WriteAttributeArray(\Omada\Clients\Attribute::LockedStateVariables, $LockedStateVariables);
-                        $this->UnregisterVariable($VariableIdent);
-                    }
-                }
-                return;
-        }
-        trigger_error($this->Translate('Invalid Ident'), E_USER_NOTICE);
-    }
-
+    /**
+     * Interne Funktion des SDK.
+     */
     public function GetConfigurationForm(): string
     {
         $Form = json_decode(file_get_contents(__DIR__ . '/form.json'), true);
-        if ($this->GetStatus() == IS_CREATING) {
+        if ($this->GetStatus() === IS_CREATING) {
             return json_encode($Form);
         }
-        $this->ShowVariableWarning = true;
-        $Form['actions'][1]['items'][1]['onClick'] = 'IPS_RequestAction($id,"VariablePanel", true);';
-
-        $StateVariables = [];
-        $LockedStateVariables = $this->ReadAttributeArray(\Omada\Clients\Attribute::LockedStateVariables);
-        $WriteParam = $this->ReadAttributeArray(\Omada\Clients\Attribute::ParamIdentsWrite);
-        foreach ($this->ReadAttributeArray(\Omada\Clients\Attribute::ParamIdentsRead) as $Ident => $Name) {
-            $VarId = @$this->GetIDForIdent($Ident);
-            $StateVariables[] =
-            [
-                'ident'   => $Ident,
-                'type'    => $this->Translate('Value ' . (array_key_exists($Ident, $WriteParam) ? 'Read/Write' : 'Read')),
-                'name'    => (IPS_VariableExists($VarId) ? IPS_GetName($VarId) : $Name),
-                'enabled' => !in_array($Ident, $LockedStateVariables)
-            ];
+        $Tracked = Presence::TrackedClients($this->ReadPropertyString(Property::Tracked));
+        $Known = [];
+        $SiteId = $this->ReadPropertyString(Property::SiteId);
+        if ($SiteId !== '') {
+            // Alle bekannten Clients inkl. offline nur per POST mit api-version v2.
+            $Response = $this->RequestToIOSilent(HTTP::POST, 'sites/' . $SiteId . '/clients', ['page' => 1, 'pageSize' => self::PageSize, 'scope' => 0], 'v2');
+            if (array_key_exists(Flow::Error, $Response)) {
+                $this->SendDebug('Error', $Response[Flow::Error], 0);
+                $Form['actions'][] = [
+                    'type'  => 'PopupAlert',
+                    'popup' => ['items' => [['type' => 'Label', 'caption' => $Response[Flow::Error]]]]
+                ];
+            } else {
+                $Known = $Response[Flow::Result]['data'] ?? [];
+            }
         }
-
-        foreach ($this->ReadAttributeArray(\Xiaomi\Device\Attribute::ActionIdents) as $Ident => $Name) {
-            $VarId = @$this->GetIDForIdent($Ident);
-            $StateVariables[] =
-            [
-                'ident'   => $Ident,
-                'type'    => $this->Translate('Action'),
-                'name'    => (IPS_VariableExists($VarId) ? IPS_GetName($VarId) : $Name),
-                'enabled' => !in_array($Ident, $LockedStateVariables)
-            ];
+        $Texts = [
+            'Wireless' => $this->Translate('Wireless'),
+            'Wired'    => $this->Translate('Wired'),
+            'Offline'  => $this->Translate('Offline'),
+            'Unknown'  => $this->Translate('Not known to the controller')
+        ];
+        foreach ($Form['elements'] as &$Element) {
+            if (($Element['name'] ?? '') === Property::Tracked) {
+                $Element['values'] = Presence::FormRows($Known, $Tracked, $Texts);
+            }
         }
-
-        foreach ($this->ReadAttributeArray(\Xiaomi\Device\Attribute::ActionIdentsWithValues) as $Ident => $Name) {
-            $VarId = @$this->GetIDForIdent($Ident);
-            $StateVariables[] =
-            [
-                'ident'   => $Ident,
-                'type'    => $this->Translate('Action with value'),
-                'name'    => (IPS_VariableExists($VarId) ? IPS_GetName($VarId) : $Name),
-                'enabled' => !in_array($Ident, $LockedStateVariables)
-            ];
-        }
-        $Form['actions'][1]['items'][1]['items'][0]['values'] = $StateVariables;
-        $this->SendDebug('FORM', json_encode($Form), 0);
-        $this->SendDebug('FORM', json_last_error_msg(), 0);
+        unset($Element);
         return json_encode($Form);
+    }
+    /**
+     * Daten der Kachel: Zähler, Anwesenheit der überwachten Clients, Online-Liste und gesperrte Clients.
+     */
+    protected function GetTileData(): array
+    {
+        $Tracked = [];
+        foreach (Presence::TrackedClients($this->ReadPropertyString(Property::Tracked)) as $Mac => $Name) {
+            $Variable = $this->TileVariable(Presence::Ident($Mac));
+            if ($Variable !== null) {
+                $Variable['mac'] = $Mac;
+                $Tracked[] = $Variable;
+            }
+        }
+        $Counts = [];
+        foreach (array_keys(Variables::Definitions) as $Ident) {
+            $Counts[$Ident] = $this->TileVariable($Ident);
+        }
+        return [
+            'counts'  => $Counts,
+            'tracked' => $Tracked,
+            'online'  => $this->Online,
+            'blocked' => $this->Blocked
+        ];
+    }
 
+    /**
+     * Texte des Kachel-Skripts.
+     */
+    protected function GetTileTextKeys(): array
+    {
+        return self::TileTexts;
+    }
+
+    /**
+     * Kachel-Skript der Clients.
+     */
+    protected function GetTileScriptFile(): string
+    {
+        return dirname(__DIR__) . '/libs/tile/clients.js';
+    }
+
+    /**
+     * Legt die Anwesenheitsvariablen der überwachten Clients an und entfernt die der übrigen.
+     * Das Formular weist darauf hin, dass das Entfernen des Hakens die Variable löscht.
+     */
+    private function MaintainPresenceVariables(): void
+    {
+        $Tracked = Presence::TrackedClients($this->ReadPropertyString(Property::Tracked));
+        $Presentation = Presence::Presentation($this->Translate('Absent'), $this->Translate('Present'));
+        $Position = Presence::Position;
+        $Idents = [];
+        foreach ($Tracked as $Mac => $Name) {
+            $Ident = Presence::Ident($Mac);
+            $Idents[] = $Ident;
+            $this->RegisterVariableBoolean($Ident, $Name, $Presentation, $Position++);
+        }
+        // Unvollständige Liste (Zeilen ohne MAC): Variablen nicht löschen, der Nutzer verlöre sonst alle.
+        if (!Presence::IsComplete($this->ReadPropertyString(Property::Tracked))) {
+            $this->SendDebug('Presence', 'List contains rows without MAC address, no variables deleted', 0);
+            return;
+        }
+        foreach (IPS_GetChildrenIDs($this->InstanceID) as $ChildId) {
+            $Ident = IPS_GetObject($ChildId)['ObjectIdent'];
+            if (str_starts_with($Ident, Presence::IdentPrefix) && !in_array($Ident, $Idents, true)) {
+                $this->UnregisterVariable($Ident);
+            }
+        }
+    }
+
+    /**
+     * Schreibt die Anwesenheit, wenn die Variable existiert.
+     */
+    private function SetPresence(string $Mac, bool $Present): void
+    {
+        $Ident = Presence::Ident($Mac);
+        if (@$this->GetIDForIdent($Ident)) {
+            $this->SetValue($Ident, $Present);
+        }
+    }
+
+    /**
+     * Befehl für einen Client; danach gesperrte Clients neu lesen.
+     *
+     * @param string $Path Pfad mit %s für die MAC (Api::Block usw.)
+     */
+    private function ClientCommand(string $Path, string $Mac): bool
+    {
+        $SiteId = $this->ReadPropertyString(Property::SiteId);
+        if ($SiteId === '') {
+            echo $this->Translate('Site ID is required.') . PHP_EOL;
+            return false;
+        }
+        $Mac = Presence::NormalizeMac($Mac);
+        if ($Mac === '') {
+            echo $this->Translate('Invalid MAC address.') . PHP_EOL;
+            return false;
+        }
+        if ($this->RequestToIO(HTTP::POST, 'sites/' . $SiteId . '/' . sprintf($Path, $Mac)) === false) {
+            return false;
+        }
+        if ($Path !== Api::Reconnect) {
+            $this->UpdateBlockedClients();
+        }
+        return true;
     }
 }

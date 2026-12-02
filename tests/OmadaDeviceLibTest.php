@@ -1,0 +1,353 @@
+<?php
+
+declare(strict_types=1);
+
+use Omada\Clients\ClientList;
+use Omada\Clients\Presence;
+use Omada\Clients\Variables as ClientVariables;
+use Omada\Device\Definition;
+use Omada\Device\DeviceData;
+use Omada\Device\Variables;
+use PHPUnit\Framework\TestCase;
+
+include_once __DIR__ . '/stubs/autoload.php';
+require_once __DIR__ . '/../libs/OmadaLib.php';
+
+/**
+ * Tests der Variablendefinitionen und der Umrechnung der Gerätedaten.
+ * Beispieldaten sind gekürzte Live-Daten (Controller 6.4.0.33) ohne Seriennummern.
+ */
+class OmadaDeviceLibTest extends TestCase
+{
+    private const Switch = [
+        'mac'             => 'A8-29-48-00-00-01',
+        'type'            => 'switch',
+        'subtype'         => 'es',
+        'ip'              => '192.168.1.4',
+        'uptime'          => '15day(s) 54m 6s',
+        'status'          => 1,
+        'lastSeen'        => 1796147967935,
+        'cpuUtil'         => 5,
+        'memUtil'         => 62,
+        'firmwareVersion' => '1.0.5 Build 20260325 Rel.31583',
+        'oswInfo'         => [
+            'poeTotalPower'    => 65,
+            'poeRemain'        => 50.5,
+            'oswPortsSettings' => [
+                ['port' => 1, 'portStatus' => ['linkStatus' => 1], 'txRate' => 32249, 'rxRate' => 435083, 'poePower' => 5.7, 'poeVoltage' => 52.4, 'poeCurrent' => 110],
+                ['port' => 5, 'portStatus' => ['linkStatus' => 0], 'txRate' => 0, 'rxRate' => 0]
+            ]
+        ]
+    ];
+
+    private const AccessPoint = [
+        'mac'      => '20-23-51-00-00-02',
+        'type'     => 'ap',
+        'uptime'   => '99day(s) 6h 56m 44s',
+        'status'   => 1,
+        'lastSeen' => 1796147966908,
+        'cpuUtil'  => 5,
+        'apInfo'   => [
+            'uploadRate'   => 13592,
+            'downloadRate' => 2267040,
+            'radio2g'      => ['txUtil' => 8, 'rxUtil' => 24, 'interUtil' => 1],
+            'radio5g'      => ['txUtil' => 60, 'rxUtil' => 40, 'interUtil' => 10]
+        ]
+    ];
+
+    public function testParseUptime(): void
+    {
+        $this->assertSame(15 * 86400 + 54 * 60 + 6, DeviceData::ParseUptime('15day(s) 54m 6s'));
+        $this->assertSame(99 * 86400 + 6 * 3600 + 56 * 60 + 44, DeviceData::ParseUptime('99day(s) 6h 56m 44s'));
+        $this->assertSame(44 * 60 + 9, DeviceData::ParseUptime('0 days 00:44:09'));
+        $this->assertSame(17, DeviceData::ParseUptime('17s'));
+        $this->assertNull(DeviceData::ParseUptime(''));
+    }
+
+    public function testCommonValues(): void
+    {
+        $Values = DeviceData::CommonValues(self::Switch);
+        $this->assertSame(1, $Values[Variables::Status][2]);
+        $this->assertSame(62, $Values[Variables::MemUtil][2]);
+        $this->assertSame('192.168.1.4', $Values[Variables::IPAddress][2]);
+        $this->assertSame(1796147967 - (15 * 86400 + 54 * 60 + 6), $Values[Variables::RunningSince][2]);
+    }
+
+    public function testMissingValuesAreNotZero(): void
+    {
+        // Ein getrenntes Gerät liefert keine Auslastung: Variablen behalten ihren Wert.
+        $Values = DeviceData::CommonValues(['mac' => 'AA-BB-CC-DD-EE-FF', 'status' => 0]);
+        $this->assertSame([Variables::Status], array_keys($Values));
+        $this->assertSame([], DeviceData::AccessPointValues(['apInfo' => null]));
+        $this->assertSame([], DeviceData::SwitchValues([], true));
+    }
+
+    public function testAccessPointValues(): void
+    {
+        $Values = DeviceData::AccessPointValues(self::AccessPoint);
+        // Byte/s → Mbit/s
+        $this->assertEqualsWithDelta(18.13632, $Values[Variables::DownloadRate][2], 0.001);
+        $this->assertSame(33, $Values['Radio2gUtil'][2]);
+        // Summe begrenzt auf 100 %
+        $this->assertSame(100, $Values['Radio5gUtil'][2]);
+        $this->assertSame(['2g', '5g'], DeviceData::RadioBands(self::AccessPoint));
+    }
+
+    public function testSwitchValues(): void
+    {
+        $Values = DeviceData::SwitchValues(self::Switch, false);
+        $this->assertEqualsWithDelta(14.5, $Values[Variables::PoePower][2], 0.001);
+        $this->assertTrue($Values['Port1Link'][2]);
+        $this->assertFalse($Values['Port5Link'][2]);
+        $this->assertEqualsWithDelta(5.7, $Values['Port1Poe'][2], 0.001);
+        // Port ohne PoE-Felder bekommt keine PoE-Variable, ohne Option keine Raten.
+        $this->assertArrayNotHasKey('Port5Poe', $Values);
+        $this->assertArrayNotHasKey('Port1Rx', $Values);
+        $Values = DeviceData::SwitchValues(self::Switch, true);
+        // Byte/s → Mbit/s, auf 3 Stellen gerundet
+        $this->assertSame(3.481, $Values['Port1Rx'][2]);
+        $this->assertSame([Variables::PortRx, 1], array_slice($Values['Port1Rx'], 0, 2));
+    }
+
+    public function testPortConfigOnlyForPoePorts(): void
+    {
+        $this->assertSame([1], DeviceData::PoePorts(self::Switch));
+        $Info = ['portList' => [
+            ['port' => 1, 'name' => 'Kamera', 'profileId' => 'p1', 'poeMode' => 0],
+            ['port' => 5, 'name' => 'Port5', 'profileId' => 'p1', 'poeMode' => 1]
+        ]];
+        $Config = DeviceData::PortConfig($Info, [1]);
+        $this->assertSame([1 => 'p1', 5 => 'p1'], $Config['Profiles']);
+        $this->assertSame([1 => 'Kamera', 5 => 'Port5'], $Config['Names']);
+        $this->assertSame([1, 5], DeviceData::SwitchPorts(self::Switch));
+        $this->assertSame(['Port1PoeEnable'], array_keys($Config['Values']));
+        $this->assertFalse($Config['Values']['Port1PoeEnable'][2]);
+        $this->assertSame(['profileId' => 'p1', 'profileOverrideEnable' => true, 'poe' => 1], DeviceData::PoeBody('p1', true));
+    }
+
+    public function testClientValues(): void
+    {
+        $Clients = [
+            ['mac' => '01', 'wireless' => true, 'apMac' => '20-23-51-00-00-02', 'radioId' => 0, 'active' => true],
+            ['mac' => '02', 'wireless' => true, 'apMac' => '20-23-51-00-00-02', 'radioId' => 1, 'active' => true],
+            ['mac' => '03', 'wireless' => true, 'apMac' => '20-23-51-00-00-02', 'radioId' => 1, 'active' => false],
+            ['mac' => '04', 'wireless' => false, 'switchMac' => 'A8-29-48-00-00-01', 'active' => true, 'guest' => true]
+        ];
+        $Values = DeviceData::ClientValues($Clients, '20-23-51-00-00-02', ['2g', '5g']);
+        $this->assertSame(2, $Values[Variables::Clients][2]);
+        $this->assertSame(1, $Values['Radio2gClients'][2]);
+        $this->assertSame(1, $Values['Radio5gClients'][2]);
+        $this->assertArrayNotHasKey('Radio6gClients', $Values);
+        $this->assertSame(1, DeviceData::ClientValues($Clients, 'a8-29-48-00-00-01', [])[Variables::Clients][2]);
+        $this->assertSame([ClientVariables::Online => 3, ClientVariables::Wireless => 2, ClientVariables::Wired => 1, ClientVariables::Guests => 1], ClientVariables::Count($Clients));
+    }
+
+    public function testPortEnableAndProtection(): void
+    {
+        $Config = DeviceData::PortConfig(['portList' => [
+            ['port' => 1, 'profileId' => 'p', 'poeMode' => 1, 'status' => 1, 'lagPort' => false],
+            ['port' => 5, 'profileId' => 'p', 'poeMode' => 1, 'status' => 0, 'lagPort' => false],
+            ['port' => 7, 'profileId' => 'p', 'status' => 1, 'lagPort' => true]
+        ]], [1]);
+        $this->assertTrue($Config['Values']['Port1Enable'][2]);
+        $this->assertFalse($Config['Values']['Port5Enable'][2]);
+        // LAG-Ports: status laut Doku ungültig
+        $this->assertArrayNotHasKey('Port7Enable', $Config['Values']);
+        $Topology = [
+            'topologyNodes' => [
+                ['type' => 'switch', 'mac' => 'A8-29-48-00-00-01'],
+                ['type' => 'omada controller', 'mac' => '00-0C-29-00-00-02', 'wiredUpLink' => ['upLinkPort' => ['port' => 6]]],
+                ['type' => 'ap', 'mac' => '20-23-51-00-00-03', 'wiredUpLink' => ['upLinkPort' => ['port' => 4]]]
+            ],
+            'topologyEdges' => [
+                ['upLinkMac' => 'A8-29-48-00-00-01', 'downLinkMac' => '00-0C-29-00-00-02'],
+                ['upLinkMac' => 'A8-29-48-00-00-01', 'downLinkMac' => '20-23-51-00-00-03']
+            ]
+        ];
+        $this->assertSame([6], DeviceData::ControllerPorts($Topology, 'a8-29-48-00-00-01'));
+        $this->assertSame([], DeviceData::ControllerPorts($Topology, '20-23-51-00-00-03'));
+        $this->assertSame([8, 10], DeviceData::ParsePorts(' 8, 10;8 '));
+        $this->assertSame([], DeviceData::ParsePorts(''));
+    }
+
+    public function testLedAndApClients(): void
+    {
+        $this->assertSame(0, DeviceData::LedValues(['ledSetting' => 0])[Variables::Led][2]);
+        $this->assertSame([], DeviceData::LedValues(['ledSetting' => 7]));
+        $this->assertSame([], DeviceData::LedValues([]));
+        $Clients = [
+            ['mac' => '94-7B-AE-00-00-01', 'name' => 'Handy', 'wireless' => true, 'apMac' => '98-BA-5F-00-00-02', 'radioId' => 0, 'ssid' => 'Home', 'rssi' => -60, 'signalLevel' => 75, 'rxRate' => 150000, 'uptime' => 18, 'active' => true],
+            ['mac' => '94-7B-AE-00-00-03', 'name' => 'Anderer AP', 'wireless' => true, 'apMac' => '98-BA-5F-00-00-09', 'radioId' => 1, 'active' => true],
+            ['mac' => '94-7B-AE-00-00-04', 'name' => 'Kabel', 'wireless' => false, 'switchMac' => '98-BA-5F-00-00-02', 'active' => true]
+        ];
+        $List = DeviceData::ApClients($Clients, '98-ba-5f-00-00-02');
+        $this->assertCount(1, $List);
+        $this->assertSame(['name' => 'Handy', 'mac' => '94-7B-AE-00-00-01', 'band' => '2.4 GHz', 'ssid' => 'Home', 'rssi' => -60, 'signal' => 75, 'rate' => 150.0, 'uptime' => 18, 'guest' => false], $List[0]);
+    }
+
+    public function testClientLists(): void
+    {
+        $Online = ClientList::Online([
+            ['mac' => 'b8-83-03-3f-ad-1f', 'name' => 'Zeta', 'wireless' => false, 'switchName' => 'SW', 'port' => 6, 'active' => true, 'blockDisable' => true],
+            ['mac' => '00-07-5F-7A-5B-2F', 'name' => '00-07-5F-7A-5B-2F', 'wireless' => false, 'active' => true],
+            ['mac' => '94-7B-AE-C5-66-46', 'name' => 'alpha', 'wireless' => true, 'apName' => 'EAP', 'radioId' => 1, 'ssid' => 'Home', 'signalLevel' => 75, 'rssi' => -60, 'uptime' => 18, 'active' => true],
+            ['mac' => 'kaputt', 'name' => 'X', 'active' => true]
+        ]);
+        $this->assertSame(['alpha', 'Zeta', '00-07-5F-7A-5B-2F'], array_column($Online, 'name'));
+        $this->assertSame('5 GHz', $Online[0]['band']);
+        $this->assertTrue($Online[0]['blockable']);
+        $this->assertSame(['SW', 6, false], [$Online[1]['device'], $Online[1]['port'], $Online[1]['blockable']]);
+        $this->assertSame([['name' => 'TV', 'mac' => '11-22-33-44-55-66']], ClientList::Blocked([['mac' => '11:22:33:44:55:66', 'name' => 'TV']]));
+    }
+
+    /**
+     * Die Konsole speichert Spalten ohne "edit" nur mit "save": true. Fehlt die MAC in der Eigenschaft,
+     * erkennt das Modul keinen überwachten Client mehr.
+     */
+    public function testTrackedListSavesKeyColumns(): void
+    {
+        $Form = json_decode(file_get_contents(dirname(__DIR__) . '/Omada Clients/form.json'), true);
+        $List = array_values(array_filter($Form['elements'], fn ($E) => ($E['name'] ?? '') === 'Tracked'))[0];
+        $Saved = [];
+        foreach ($List['columns'] as $Column) {
+            if (isset($Column['edit']) || ($Column['save'] ?? false) === true) {
+                $Saved[] = $Column['name'];
+            }
+        }
+        foreach ([\Omada\Clients\Row::MAC, \Omada\Clients\Row::Name, \Omada\Clients\Row::Track] as $Name) {
+            $this->assertContains($Name, $Saved, 'Column ' . $Name . ' is not saved');
+        }
+    }
+
+    public function testPresence(): void
+    {
+        $this->assertSame('B8-83-03-3F-AD-1F', Presence::NormalizeMac('b8:83:03:3f:ad:1f'));
+        $this->assertSame('', Presence::NormalizeMac('B8-83-03'));
+        $this->assertSame('PresenceB883033FAD1F', Presence::Ident('B8-83-03-3F-AD-1F'));
+        $Tracked = Presence::TrackedClients(json_encode([
+            ['MAC' => 'b8:83:03:3f:ad:1f', 'Name' => 'Handy', 'Track' => true],
+            ['MAC' => '11-22-33-44-55-66', 'Name' => 'TV', 'Track' => false],
+            ['MAC' => 'kaputt', 'Name' => 'X', 'Track' => true]
+        ]));
+        $this->assertSame(['B8-83-03-3F-AD-1F' => 'Handy'], $Tracked);
+        $this->assertSame([], Presence::TrackedClients(''));
+        $this->assertTrue(Presence::IsComplete(json_encode([['MAC' => 'b8:83:03:3f:ad:1f', 'Track' => false]])));
+        $this->assertTrue(Presence::IsComplete('[]'));
+        $this->assertTrue(Presence::IsComplete(''));
+        // So speicherte die Konsole die Liste ohne "save" an den Spalten: nur Track
+        $this->assertFalse(Presence::IsComplete(json_encode([['Track' => true], ['Track' => false]])));
+        $this->assertFalse(Presence::IsComplete('kaputt'));
+        $Online = [
+            ['mac' => 'B8-83-03-3F-AD-1F', 'active' => true],
+            ['mac' => 'AA-AA-AA-AA-AA-AA', 'active' => true]
+        ];
+        $this->assertSame(['B8-83-03-3F-AD-1F' => true, '11-22-33-44-55-66' => false], Presence::FromOnlineList($Online, ['B8-83-03-3F-AD-1F', '11-22-33-44-55-66']));
+    }
+
+    public function testPresenceFormRows(): void
+    {
+        $Known = [
+            ['mac' => 'AA-AA-AA-AA-AA-01', 'name' => 'Zeta', 'wireless' => true, 'apName' => 'EAP Haus', 'active' => true, 'vendor' => 'Apple'],
+            ['mac' => 'AA-AA-AA-AA-AA-02', 'name' => 'alpha', 'wireless' => false, 'active' => false, 'vendor' => 'Unknown', 'deviceType' => 'Unknown'],
+            ['mac' => 'AA-AA-AA-AA-AA-03', 'name' => 'Beta', 'wireless' => false, 'switchName' => 'SW', 'active' => true]
+        ];
+        $Tracked = ['AA-AA-AA-AA-AA-03' => 'Beta', 'AA-AA-AA-AA-AA-99' => 'Weg'];
+        $Rows = Presence::FormRows($Known, $Tracked, ['Wireless' => 'WLAN', 'Wired' => 'LAN', 'Offline' => 'Offline', 'Unknown' => '?']);
+        $this->assertSame(['Beta', 'Weg', 'alpha', 'Zeta'], array_column($Rows, 'Name'));
+        $this->assertSame([true, true, false, false], array_column($Rows, 'Track'));
+        $this->assertSame(['LAN SW', '?', 'Offline', 'WLAN EAP Haus'], array_column($Rows, 'Connection'));
+        $this->assertSame('Apple', $Rows[3]['Type']);
+        $this->assertSame('', $Rows[2]['Type']);
+    }
+
+    public function testPresencePresentationAndTranslations(): void
+    {
+        $Known = json_decode(file_get_contents(__DIR__ . '/presentations.json'), true);
+        $Presentation = Presence::Presentation('Absent', 'Present');
+        $Group = $Known[$Presentation['PRESENTATION']]['types']['0'];
+        foreach (json_decode($Presentation['OPTIONS'], true) as $Entry) {
+            $this->assertSame([], array_diff(array_keys($Entry), $Group['OPTIONS']));
+        }
+        $Locale = json_decode(file_get_contents(__DIR__ . '/../Omada Clients/locale.json'), true)['translations']['de'];
+        foreach (['Absent', 'Present', 'Wireless', 'Wired', 'Offline', 'Not known to the controller'] as $Text) {
+            $this->assertArrayHasKey($Text, $Locale, $Text);
+        }
+    }
+
+    public function testPositionsAreUnique(): void
+    {
+        $Positions = [];
+        foreach (array_keys(Variables::Definitions) as $Template) {
+            $Arguments = [null];
+            if (str_contains($Template, '%d')) {
+                $Arguments = [1, 2, 48];
+            } elseif (str_contains($Template, '%s')) {
+                $Arguments = array_column(DeviceData::Radios, 0);
+            }
+            foreach ($Arguments as $Argument) {
+                $Positions[Variables::Ident($Template, $Argument)] = Variables::Position($Template, $Argument);
+            }
+        }
+        $this->assertSame(count($Positions), count(array_unique($Positions)));
+    }
+
+    public function testPresentationParametersAreValid(): void
+    {
+        $Known = json_decode(file_get_contents(__DIR__ . '/presentations.json'), true);
+        $Definitions = Variables::Definitions;
+        foreach (ClientVariables::Definitions as $Ident => [, , $Icon]) {
+            $Definitions['Clients' . $Ident] = [Definition::Type => VARIABLETYPE_INTEGER, Definition::Presentation => ClientVariables::Presentation($Icon)];
+        }
+        foreach ($Definitions as $Ident => $Definition) {
+            $Presentation = $Definition[Definition::Presentation];
+            $Guid = $Presentation['PRESENTATION'];
+            $this->assertArrayHasKey($Guid, $Known, $Ident);
+            $Type = (string) $Definition[Definition::Type];
+            $this->assertArrayHasKey($Type, $Known[$Guid]['types'], $Ident . ': variable type not supported');
+            $Group = $Known[$Guid]['types'][$Type];
+            foreach ($Presentation as $Parameter => $Value) {
+                if ($Parameter === 'PRESENTATION') {
+                    continue;
+                }
+                $this->assertTrue(in_array($Parameter, $Known[$Guid]['common'], true) || array_key_exists($Parameter, $Group), $Ident . ': unknown parameter ' . $Parameter);
+                if (is_array($Value)) {
+                    $this->assertIsArray($Group[$Parameter], $Ident . ': ' . $Parameter . ' is no list');
+                    foreach ($Value as $Entry) {
+                        $this->assertSame([], array_diff(array_keys($Entry), $Group[$Parameter]), $Ident . ': unknown field in ' . $Parameter);
+                    }
+                }
+            }
+        }
+    }
+
+    public function testEveryCaptionIsTranslated(): void
+    {
+        $Texts = [];
+        foreach (Variables::Definitions as $Definition) {
+            $Texts[] = $Definition[Definition::Name];
+            foreach (['OPTIONS' => 'Caption', 'INTERVALS' => 'ConstantValue'] as $List => $Field) {
+                foreach ($Definition[Definition::Presentation][$List] ?? [] as $Entry) {
+                    $Texts[] = $Entry[$Field];
+                }
+            }
+        }
+        foreach (['Omada AP', 'Omada Switch', 'Omada Switch ES'] as $Module) {
+            $Locale = json_decode(file_get_contents(__DIR__ . '/../' . $Module . '/locale.json'), true)['translations']['de'];
+            foreach ($Texts as $Text) {
+                $this->assertArrayHasKey($Text, $Locale, $Module . ': ' . $Text);
+            }
+        }
+        $Locale = json_decode(file_get_contents(__DIR__ . '/../Omada Clients/locale.json'), true)['translations']['de'];
+        foreach (ClientVariables::Definitions as [$Name]) {
+            $this->assertArrayHasKey($Name, $Locale, 'Omada Clients: ' . $Name);
+        }
+    }
+
+    public function testNoKernelPresentationConstantsInCode(): void
+    {
+        // Darstellungs-Konstanten fehlen in älteren Symcon-Versionen (Fatal Error), daher eigene Konstanten.
+        foreach (array_merge(glob(__DIR__ . '/../libs/*.php'), glob(__DIR__ . '/../Omada */module.php')) as $File) {
+            $this->assertDoesNotMatchRegularExpression('/VARIABLE_(PRESENTATION|TEMPLATE)_/', file_get_contents($File), $File);
+        }
+    }
+}

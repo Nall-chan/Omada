@@ -7,214 +7,230 @@ eval('declare(strict_types=1);namespace OmadaConfigurator {?>' . file_get_conten
 
 require_once dirname(__DIR__) . '/libs/OmadaLib.php';
 
+use Omada\Flow;
+use Omada\GUID;
+use Omada\HTTP;
+
 /**
+ * Konfigurator: listet Sites, Geräte und Clients des Omada Controllers
+ * und ordnet vorhandene Instanzen derselben Omada IO zu.
+ *
  * @method bool SendDebug(string $Message, mixed $Data, int $Format)
+ *
+ * @author        Michael Tröger <nall4chan@gmail.com>
+ * @copyright     2024-2026 Michael Tröger
+ * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
+ *
+ * @version       0.1
  */
 class OmadaConfigurator extends IPSModuleStrict
 {
     use \OmadaConfigurator\BufferHelper;
     use \OmadaConfigurator\DebugHelper;
+    use \Omada\RequestToIO;
 
-    public function Create(): void
-    {
-        //Never delete this line!
-        parent::Create();
-    }
+    /**
+     * Module der Geräte-Instanzen, deren Instanzen über SiteId + MAC zugeordnet werden.
+     */
+    private const DeviceModules = [GUID::DeviceAP, GUID::DeviceSwitch, GUID::DeviceSwitchEs];
 
-    public function Destroy(): void
-    {
-        //Never delete this line!
-        parent::Destroy();
-    }
+    /**
+     * Anzeigenamen der Gerätetypen aus der Geräteliste.
+     */
+    private const DeviceTypes = ['ap' => 'Access point', 'switch' => 'Switch', 'gateway' => 'Gateway', 'olt' => 'OLT'];
 
+    /**
+     * Interne Funktion des SDK.
+     */
     public function ApplyChanges(): void
     {
         //Never delete this line!
         parent::ApplyChanges();
+        // Polling-Daten der IO nicht empfangen.
+        $this->SetReceiveDataFilter('.*"Type":"__none__".*');
     }
 
+    /**
+     * Interne Funktion des SDK.
+     * Der Konfigurator wertet die Polling-Daten der IO nicht aus.
+     */
+    public function ReceiveData(string $JSONString): string
+    {
+        return '';
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     */
     public function GetConfigurationForm(): string
     {
         $Form = json_decode(file_get_contents(__DIR__ . '/form.json'), true);
-        if ($this->GetStatus() == IS_CREATING) {
+        if ($this->GetStatus() === IS_CREATING) {
+            return json_encode($Form);
+        }
+        $Splitter = IPS_GetInstance($this->InstanceID)['ConnectionID'];
+        if (($Splitter === 0) || !$this->HasActiveParent()) {
+            $this->ShowError($Form, $this->Translate('Instance has no active parent.'));
             return json_encode($Form);
         }
 
-        if (!$this->HasActiveParent() || (IPS_GetInstance($this->InstanceID)['ConnectionID'] == 0)) {
-            $Form['actions'][] = [
-                'type'  => 'PopupAlert',
-                'popup' => [
-                    'items' => [[
-                        'type'    => 'Label',
-                        'caption' => 'Instance has no active parent.'
-                    ]]
-                ]
-            ];
-            $this->SendDebug('FORM', json_encode($Form), 0);
-            $this->SendDebug('FORM', json_last_error_msg(), 0);
-            return json_encode($Form);
-        }
-
-        $Sites = $this->ListSites();
+        $Sites = $this->RequestList('sites?page=1&pageSize=1000', $Form);
+        $Existing = $this->GetExistingInstances($Splitter);
         $Values = [];
         foreach ($Sites as $Site) {
-            $Values[] = [
-                'id'                  => $Site['siteId'],
-                'type'                => 'Site',
-                'name'                => $Site['name'],
-                //'name'                => ($InstanceID ? IPS_GetName($InstanceID) : $Site['name']),
-                'instanceID'            => 0, //($InstanceID ? $InstanceID : 0),
-                'address'               => $Site['region'],
-                'model'                 => '',
-                /*'create'               => [
-                    [
-                        'moduleID'         => \Cast\Device\GUID,
-                        'configuration'    => [
-                            \Cast\Device\Property::Open        => true,
-                            \Cast\Device\Property::Port        => $Device['port']
-                        ]
-                    ],
-                    [
-                        'moduleID'         => \Cast\IO\GUID,
-                        'configuration'    => [
-                            \Cast\IO\Property::Host        => $Host,
-                            \Cast\IO\Property::Port        => $Device['port'],
-                            \Cast\IO\Property::UseSSL      => true,
-                            \Cast\IO\Property::VerifyHost  => false,
-                            \Cast\IO\Property::VerifyPeer  => false,
+            $SiteId = (string) $Site['siteId'];
+            $Values[] = $this->BuildRow($Existing, GUID::DeviceSite, $SiteId, '', [
+                'id'      => $SiteId,
+                'name'    => (string) $Site['name'],
+                'type'    => $this->Translate('Site'),
+                'model'   => '',
+                'address' => (string) ($Site['region'] ?? ''),
+                'status'  => ''
+            ], [\Omada\Site\Property::SiteId => $SiteId]);
 
-                        ]
-                    ]
-                ]*/
-            ];
-
-            $Devices = $this->ListSiteDevices($Site['siteId']);
-            foreach ($Devices as &$Device) {
-                $Device['parent'] = $Site['siteId'];
-                $Device['address'] = $Device['mac'];
-                $Device['instanceID'] = 0; //($InstanceID ? $InstanceID : 0);
-                //$Device['name'] = ($InstanceID ? IPS_GetName($InstanceID) : $Device['name']);
-                switch ($Device['type']) {
-                    case 'ap':
-                        $Device['create'] =
-                             [
-                                 'moduleID'         => \Omada\GUID::DeviceAP,
-                                 'configuration'    => [
-                                     \Omada\Device\Property::SiteId        => $Site['siteId'],
-                                     \Omada\Device\Property::MAC           => $Device['mac']
-
-                                 ]
-                             ];
-                        break;
-                    case 'switch':
-                        $Device['subtype'] ??= '';
-                        $Device['create'] =
-                             [
-                                 'moduleID'         => $Device['subtype'] == 'es' ? \Omada\GUID::DeviceSwitchEs : \Omada\GUID::DeviceSwitch,
-                                 'configuration'    => [
-                                     \Omada\Device\Property::SiteId        => $Site['siteId'],
-                                     \Omada\Device\Property::MAC           => $Device['mac']
-
-                                 ]
-                             ];
-                        break;
-                    case 'gateway':
-                        break;
-                    default:
-                        break;
+            foreach ($this->RequestList('sites/' . $SiteId . '/devices?page=1&pageSize=1000', $Form) as $Device) {
+                $Mac = strtoupper((string) $Device['mac']);
+                $ModuleId = $this->ModuleForDevice($Device);
+                $Row = [
+                    'parent'  => $SiteId,
+                    'name'    => (string) ($Device['name'] ?? $Mac),
+                    'type'    => $this->Translate(self::DeviceTypes[$Device['type'] ?? ''] ?? ucfirst((string) ($Device['type'] ?? ''))),
+                    'model'   => (string) ($Device['model'] ?? ''),
+                    'address' => trim(($Device['ip'] ?? '') . ' / ' . $Mac, ' /'),
+                    'status'  => $this->Translate(\Omada\Api\Protocol::DeviceStatus[\Omada\Api\Protocol::EffectiveStatus($Device['status'] ?? null, $Device['detailStatus'] ?? null) ?? -1] ?? 'Unknown')
+                ];
+                if ($ModuleId === '') {
+                    // Gerätetyp ohne eigenes Modul (z.B. Gateway): nur anzeigen.
+                    $Values[] = array_merge($Row, ['instanceID' => 0]);
+                    continue;
                 }
-
-                /*
-                    "mac": "20-23-51-2F-18-52",
-                    "name": "EAP Haus",
-                    "type": "ap",
-                    "model": "EAP653(EU) v1.0",
-                    "ip": "192.168.201.161",
-                    "status":
-                        0: Disconnected
-                        1: Connected
-                        2: Pending
-                        3: Heartbeat Missed
-                        4: Isolated
-                 */
+                $Values[] = $this->BuildRow($Existing, $ModuleId, $SiteId, $Mac, $Row, [
+                    \Omada\Device\Property::SiteId => $SiteId,
+                    \Omada\Device\Property::MAC    => $Mac
+                ]);
             }
 
-            $Devices[] = [
-                'parent'                  => $Site['siteId'],
-                'type'                    => 'Clients',
-                'name'                    => 'Clients (' . $Site['name'] . ')',
-                //'name'                => ($InstanceID ? IPS_GetName($InstanceID) : $Site['name']),
-                'instanceID'            => 0, //($InstanceID ? $InstanceID : 0),
-                'address'               => $Site['name'],
-                'model'                 => 'Client API',
-                'create'                => [
-                    'moduleID'         => \Omada\GUID::DeviceClients,
-                    'configuration'    => [
-                        \Omada\Device\Property::SiteId        => $Site['siteId']
-                    ]
-                ]
-            ];
-            $Values = array_merge($Values, $Devices);
-            $this->SendDebug('Values', $Values, 0);
-            $Form['actions'][0]['values'] = $Values;
-            $this->SendDebug('FORM', json_encode($Form), 0);
-            $this->SendDebug('FORM', json_last_error_msg(), 0);
+            $Values[] = $this->BuildRow($Existing, GUID::DeviceClients, $SiteId, '', [
+                'parent'  => $SiteId,
+                'name'    => sprintf($this->Translate('Clients (%s)'), $Site['name']),
+                'type'    => $this->Translate('Clients'),
+                'model'   => '',
+                'address' => '',
+                'status'  => ''
+            ], [\Omada\Device\Property::SiteId => $SiteId]);
         }
+
+        // Instanzen, deren Gerät oder Site der Controller nicht (mehr) kennt.
+        foreach ($Existing as $Key => $InstanceId) {
+            [, , $Mac] = explode('|', $Key);
+            $Values[] = [
+                'name'       => IPS_GetName($InstanceId),
+                'type'       => IPS_GetInstance($InstanceId)['ModuleInfo']['ModuleName'],
+                'model'      => '',
+                'address'    => $Mac,
+                'status'     => $this->Translate('Not found on the controller'),
+                'instanceID' => $InstanceId
+            ];
+        }
+        $Form['actions'][0]['values'] = $Values;
         return json_encode($Form);
     }
 
-    private function ListSites(): array
+    /**
+     * Baut eine Zeile des Konfigurators und entfernt eine zugeordnete Instanz aus $Existing.
+     *
+     * @param array  $Existing      Schlüssel ModulID|SiteId|MAC => InstanzID (wird verändert)
+     * @param array  $Row           Anzeigefelder
+     * @param array  $Configuration Konfiguration der neu anzulegenden Instanz
+     */
+    private function BuildRow(array &$Existing, string $ModuleId, string $SiteId, string $Mac, array $Row, array $Configuration): array
     {
-        $Get = [
-            'page'         => 1,
-            'pageSize'     => 100
-        ];
-        $Url = 'sites?' . http_build_query($Get);
-        $this->SendDebug('ListSites Get', $Url, 0);
-        $Data = json_encode(['DataID' => \Omada\GUID::SendToIO, 'URI' => $Url, 'Version' => 1,  'Method' => \Omada\HTTP::GET, 'Data' => []]);
-        $this->SendDebug('SendDataToParent', $Data, 0);
-        $Response = $this->SendDataToParent($Data);
-        $this->SendDebug('ListSites Result', $Response, 0);
-        if ($Response !== false) {
-            $Response = unserialize($Response);
-            $this->SendDebug('ListSites Data', $Response['data'], 0);
-            return $Response['data'];
+        $Key = $this->InstanceKey($ModuleId, $SiteId, $Mac);
+        $InstanceId = $Existing[$Key] ?? 0;
+        unset($Existing[$Key]);
+        if ($InstanceId > 0) {
+            $Row['name'] = IPS_GetName($InstanceId);
         }
-        return [];
+        $Row['instanceID'] = $InstanceId;
+        $Row['create'] = [
+            'moduleID'      => $ModuleId,
+            'configuration' => $Configuration,
+            'name'          => $Row['name']
+        ];
+        return $Row;
     }
 
-    private function ListSiteDevices(string $SiteId): array
+    /**
+     * Liest alle Instanzen der Omada-Module am selben Splitter.
+     *
+     * @return array Schlüssel ModulID|SiteId|MAC => InstanzID
+     */
+    private function GetExistingInstances(int $Splitter): array
     {
-        $Get = [
-            'page'         => 1,
-            'pageSize'     => 100
-        ];
-        $Url = 'sites/' . $SiteId . '/devices?' . http_build_query($Get);
-        $this->SendDebug('ListSiteDevices Get', $Url, 0);
-        $Data = json_encode(['DataID' => \Omada\GUID::SendToIO, 'URI' => $Url, 'Version' => 1, 'Method' => \Omada\HTTP::GET, 'Data' => []]);
-        $this->SendDebug('SendDataToParent', $Data, 0);
-        $Response = $this->SendDataToParent($Data);
-        $this->SendDebug('ListSites Result', $Response, 0);
-        if ($Response !== false) {
-            $Response = unserialize($Response);
-            $this->SendDebug('ListSiteDevices Data', $Response['data'], 0);
-            return $Response['data'];
-        }
-        return [];
-    }
-    /*private function GetIPSInstances(): array
-    {
-        $InstanceIDList = IPS_GetInstanceListByModuleID(\Omada\GUID::);
-        $Devices = [];
-        foreach ($InstanceIDList as $InstanceID) {
-            $IO = IPS_GetInstance($InstanceID)['ConnectionID'];
-            if ($IO > 0) {
-                $parentGUID = IPS_GetInstance($IO)['ModuleInfo']['ModuleID'];
-                if ($parentGUID == \Cast\IO\GUID) {
-                    $Devices[$InstanceID] = strtolower(IPS_GetProperty($IO, \Cast\IO\Property::Host));
+        $Result = [];
+        foreach (array_merge(self::DeviceModules, [GUID::DeviceSite, GUID::DeviceClients]) as $ModuleId) {
+            foreach (IPS_GetInstanceListByModuleID($ModuleId) as $InstanceId) {
+                if (IPS_GetInstance($InstanceId)['ConnectionID'] !== $Splitter) {
+                    continue;
                 }
+                $SiteId = (string) IPS_GetProperty($InstanceId, \Omada\Device\Property::SiteId);
+                $Mac = in_array($ModuleId, self::DeviceModules, true) ? strtoupper((string) IPS_GetProperty($InstanceId, \Omada\Device\Property::MAC)) : '';
+                $Result[$this->InstanceKey($ModuleId, $SiteId, $Mac)] = $InstanceId;
             }
         }
-        return $Devices;
-    }*/
+        return $Result;
+    }
+
+    /**
+     * Schlüssel zur Zuordnung einer Instanz.
+     */
+    private function InstanceKey(string $ModuleId, string $SiteId, string $Mac): string
+    {
+        return $ModuleId . '|' . $SiteId . '|' . $Mac;
+    }
+
+    /**
+     * Passendes Modul zu einem Gerät der Geräteliste, leer wenn es keins gibt.
+     */
+    private function ModuleForDevice(array $Device): string
+    {
+        switch ($Device['type'] ?? '') {
+            case 'ap':
+                return GUID::DeviceAP;
+            case 'switch':
+                // Agile Series Switches nutzen eigene Pfade der API.
+                return (($Device['subtype'] ?? '') === 'es') ? GUID::DeviceSwitchEs : GUID::DeviceSwitch;
+        }
+        return '';
+    }
+
+    /**
+     * Liest eine Liste über die IO. Fehler erscheinen als Hinweis im Formular (keine Ausgabe im Formular erlaubt).
+     */
+    private function RequestList(string $Path, array &$Form): array
+    {
+        $Response = $this->RequestToIOSilent(HTTP::GET, $Path);
+        if (array_key_exists(Flow::Error, $Response)) {
+            $this->SendDebug('Error', $Response[Flow::Error], 0);
+            $this->ShowError($Form, $Response[Flow::Error]);
+            return [];
+        }
+        return $Response[Flow::Result]['data'] ?? [];
+    }
+
+    /**
+     * Ergänzt einen Hinweis-Dialog im Formular (nur einmal).
+     */
+    private function ShowError(array &$Form, string $Message): void
+    {
+        foreach ($Form['actions'] as $Action) {
+            if (($Action['type'] ?? '') === 'PopupAlert') {
+                return;
+            }
+        }
+        $Form['actions'][] = [
+            'type'  => 'PopupAlert',
+            'popup' => ['items' => [['type' => 'Label', 'caption' => $Message]]]
+        ];
+    }
 }

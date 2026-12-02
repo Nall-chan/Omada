@@ -1,8 +1,43 @@
 {
     "translations": {
         "de": {
-            "Translation 1": "Übersetzung 1",
-            "Translation 2": "Übersetzung 2"
+            "Search": "Suchen",
+            "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:",
+            "Instance has no active parent.": "Instanz hat keine aktive übergeordnete Instanz.",
+            "Invalid answer from IO.": "Ungültige Antwort von der IO.",
+            "Site ID": "Site-ID",
+            "Clients online": "Clients online",
+            "Wireless clients": "WLAN-Clients",
+            "Wired clients": "LAN-Clients",
+            "Guests": "Gäste",
+            "Check the clients whose presence should be shown as a variable. Removing the check deletes the variable of this client.": "Clients markieren, deren Anwesenheit als Variable angezeigt werden soll. Wird der Haken entfernt, wird die Variable dieses Clients gelöscht.",
+            "Presence": "Anwesenheit",
+            "Name": "Name",
+            "MAC address": "MAC-Adresse",
+            "Vendor / Type": "Hersteller / Typ",
+            "Connection": "Verbindung",
+            "Wireless": "WLAN",
+            "Wired": "LAN",
+            "Offline": "Offline",
+            "Not known to the controller": "Dem Controller nicht bekannt",
+            "Absent": "Abwesend",
+            "Present": "Anwesend",
+            "Cancel": "Abbrechen",
+            "OK": "OK",
+            "Guest": "Gast",
+            "Blocked": "Gesperrt",
+            "Block": "Sperren",
+            "Unblock": "Entsperren",
+            "Reconnect": "Neu verbinden",
+            "Port %d": "Port %d",
+            "Block %s?": "%s sperren?",
+            "Unblock %s?": "%s entsperren?",
+            "Reconnect %s?": "%s neu verbinden?",
+            "No clients": "Keine Clients",
+            "Invalid Ident": "Ungültiger Ident",
+            "Site ID is required.": "Die Site-ID ist erforderlich.",
+            "Invalid MAC address.": "Ungültige MAC-Adresse.",
+            "Close": "Schließen"
         }
     }
 }

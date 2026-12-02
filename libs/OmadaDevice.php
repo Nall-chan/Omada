@@ -5,28 +5,640 @@ declare(strict_types=1);
 namespace {
     eval('declare(strict_types=1);namespace OmadaDevice {?>' . file_get_contents(__DIR__ . '/helper/BufferHelper.php') . '}');
     eval('declare(strict_types=1);namespace OmadaDevice {?>' . file_get_contents(__DIR__ . '/helper/DebugHelper.php') . '}');
-    eval('declare(strict_types=1);namespace OmadaDevice {?>' . file_get_contents(__DIR__ . '/helper/AttributeArrayHelper.php') . '}');
 
     require_once dirname(__DIR__) . '/libs/OmadaLib.php';
+    require_once dirname(__DIR__) . '/libs/OmadaTile.php';
 }
 
 namespace Omada
 {
+    use Omada\Device\DeviceConfig;
+    use Omada\Device\DeviceData;
+    use Omada\Device\Property;
+    use Omada\Device\Status;
+    use Omada\Device\SwitchConfig;
+    use Omada\Device\Variables;
+
+    /**
+     * Basisklasse der Omada Geräte-Instanzen (Access Point, Switch, Agile Series Switch).
+     *
+     * Die Werte kommen aus dem zentralen Polling der Omada IO (Geräte- und Client-Liste der Site),
+     * die Instanz fragt selbst nicht zyklisch ab.
+     *
+     * @author        Michael Tröger <nall4chan@gmail.com>
+     * @copyright     2024-2026 Michael Tröger
+     * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
+     *
+     * @version       0.1
+     *
+     * @method bool SendDebug(string $Message, mixed $Data, int $Format)
+     *
+     * @property int $MissingCount Abfragen in Folge, in denen das Gerät fehlte
+     * @property array $Bands Funkbänder des Access Points (Ident-Teile)
+     * @property bool $ConfigLoaded Gerätekonfiguration (LED, Ports) wurde gelesen
+     */
     class OmadaDevice extends \IPSModuleStrict
     {
         use \OmadaDevice\BufferHelper;
         use \OmadaDevice\DebugHelper;
-        use \OmadaDevice\AttributeArrayHelper;
+        use RequestToIO;
+        use VariableWriter;
 
+        /**
+         * Interne Funktion des SDK.
+         */
         public function Create(): void
         {
             //Never delete this line!
             parent::Create();
-            //$this->ConnectParent(GUID::IO);
-            $this->RegisterPropertyString(Device\Property::SiteId, '');
-            $this->RegisterPropertyString(Device\Property::MAC, '');
-            $this->RegisterPropertyInteger(Device\Property::UpdateInterval, 0);
-            $this->RegisterTimer(Device\Timer::UpdateInfo, 0, 'OMADA_UpdateInfo($_IPS["TARGET"]);');
+            $this->RegisterPropertyString(Property::SiteId, '');
+            $this->RegisterPropertyString(Property::MAC, '');
+            $this->RegisterTimer(DeviceConfig::Timer, 0, 'OMADA_UpdateConfig($_IPS["TARGET"]);');
+            $this->MissingCount = 0;
+            $this->Bands = [];
+            $this->ConfigLoaded = false;
+        }
+
+        /**
+         * Interne Funktion des SDK.
+         * Nur Daten der eigenen Site von der IO empfangen.
+         */
+        public function ApplyChanges(): void
+        {
+            //Never delete this line!
+            parent::ApplyChanges();
+            $this->MissingCount = 0;
+            $this->Bands = [];
+            $this->ConfigLoaded = false;
+            $this->SetTimerInterval(DeviceConfig::Timer, 0);
+            $SiteId = $this->ReadPropertyString(Property::SiteId);
+            $Mac = $this->Mac();
+            $this->SetSummary($Mac);
+            if (($SiteId === '') || ($Mac === '')) {
+                $this->SetReceiveDataFilter('.*"Type":"__none__".*');
+                $this->SetStatus(IS_INACTIVE);
+                return;
+            }
+            $this->SetReceiveDataFilter('.*"' . Flow::SiteId . '":"' . preg_quote($SiteId, '/') . '".*');
+            $this->RegisterDefinedVariable(Variables::Locate, null);
+            // Neue Zustände (Neustart, Update, Einrichtung) auch in vorhandenen Variablen anzeigen.
+            if (@$this->GetIDForIdent(Variables::Status)) {
+                $this->RegisterDefinedVariable(Variables::Status, null);
+            }
+            $this->SetStatus(IS_ACTIVE);
+        }
+
+        /**
+         * Interne Funktion des SDK.
+         * Geräte- und Client-Liste der Site aus dem Polling der IO.
+         */
+        public function ReceiveData(string $JSONString): string
+        {
+            $Data = json_decode($JSONString, true);
+            $List = $Data[Flow::Data] ?? [];
+            switch ($Data[Flow::Type] ?? '') {
+                case Flow::TypeDevices:
+                    $this->UpdateDevice($List);
+                    break;
+                case Flow::TypeClients:
+                    if ($this->GetStatus() === IS_ACTIVE) {
+                        $this->WriteValues(DeviceData::ClientValues($List, $this->Mac(), $this->Bands));
+                        $this->ClientsUpdated($List);
+                    }
+                    break;
+            }
+            return '';
+        }
+
+        /**
+         * Interne Funktion des SDK.
+         */
+        public function RequestAction(string $Ident, mixed $Value): void
+        {
+            switch ($Ident) {
+                case Variables::Locate:
+                    $this->Locate((bool) $Value);
+                    return;
+                case Variables::Led:
+                    $this->SetLed((int) $Value);
+                    return;
+                case Tile\Action::Reboot:
+                    $this->Reboot();
+                    return;
+            }
+            echo $this->Translate('Invalid Ident') . PHP_EOL;
+        }
+
+        /**
+         * Startet das Gerät neu.
+         *
+         * @return bool true, wenn der Controller den Befehl angenommen hat
+         */
+        public function Reboot(): bool
+        {
+            if (!$this->CheckConfiguration()) {
+                return false;
+            }
+            return $this->RequestToIO(HTTP::POST, $this->DevicePath() . '/reboot') !== false;
+        }
+
+        /**
+         * Schaltet die Ortungsfunktion (blinkende LED) des Geräts.
+         *
+         * @return bool true, wenn der Controller den Befehl angenommen hat
+         */
+        public function Locate(bool $Enable): bool
+        {
+            if (!$this->CheckConfiguration()) {
+                return false;
+            }
+            if ($this->RequestToIO(HTTP::POST, $this->DevicePath() . '/locate', ['locateEnable' => $Enable]) === false) {
+                return false;
+            }
+            $this->SetValue(Variables::Locate, $Enable);
+            $this->RefreshTile();
+            return true;
+        }
+
+        /**
+         * Liest die Gerätekonfiguration (LED; bei Switches auch die Ports).
+         * Fehler werden bei jedem Aufruf gemeldet (auch aus dem Timer).
+         */
+        public function UpdateConfig(): bool
+        {
+            $this->SetTimerInterval(DeviceConfig::Timer, DeviceConfig::Interval * 1000);
+            if (!$this->CheckConfiguration()) {
+                return false;
+            }
+            $Result = $this->RequestToIO(HTTP::GET, $this->SitePath() . sprintf($this->GeneralConfigPath(), $this->Mac()));
+            if (!is_array($Result)) {
+                return false;
+            }
+            $this->ConfigLoaded = true;
+            $this->WriteValues(DeviceData::LedValues($Result));
+            $Success = $this->ConfigUpdated();
+            $this->RefreshTile();
+            return $Success;
+        }
+
+        /**
+         * Stellt die LED des Geräts ein.
+         *
+         * @param int $Mode 0 = aus, 1 = an, 2 = Einstellung der Site
+         */
+        public function SetLed(int $Mode): bool
+        {
+            if (!$this->CheckConfiguration()) {
+                return false;
+            }
+            if (!in_array($Mode, DeviceConfig::LedModes, true)) {
+                echo $this->Translate('Invalid LED mode.') . PHP_EOL;
+                return false;
+            }
+            $Path = $this->SitePath() . sprintf($this->GeneralConfigPath(), $this->Mac());
+            if ($this->RequestToIO(HTTP::PATCH, $Path, ['ledSetting' => $Mode]) === false) {
+                return false;
+            }
+            $this->WriteValues(DeviceData::LedValues(['ledSetting' => $Mode]));
+            $this->RefreshTile();
+            return true;
+        }
+
+        /**
+         * Empfangs- und Senderate je Port als Variablen (nur Switches).
+         */
+        protected function WithPortTraffic(): bool
+        {
+            return false;
+        }
+
+        /**
+         * Werte aus der Geräteliste vor dem Schreiben anpassen.
+         *
+         * @param array $Values [Ident => [Vorlage, Argument, Wert, …]]
+         */
+        protected function AdjustValues(array $Values): array
+        {
+            return $Values;
+        }
+
+        /**
+         * Wird nach dem Schreiben der Werte aus der Geräteliste aufgerufen.
+         */
+        protected function DeviceUpdated(array $Device): void
+        {
+        }
+
+        /**
+         * Wird mit der Client-Liste der Site aufgerufen (nach den Zählern).
+         */
+        protected function ClientsUpdated(array $Clients): void
+        {
+        }
+
+        /**
+         * Zusätzliche Konfiguration nach der allgemeinen (z.B. Ports der Switches).
+         */
+        protected function ConfigUpdated(): bool
+        {
+            return true;
+        }
+
+        /**
+         * Pfad der allgemeinen Konfiguration (relativ zu sites/{siteId}/, %s = MAC).
+         */
+        protected function GeneralConfigPath(): string
+        {
+            return DeviceConfig::GeneralAp;
+        }
+
+        /**
+         * Kachel neu zeichnen (Module mit Kachel überschreiben das).
+         */
+        protected function RefreshTile(): void
+        {
+        }
+
+        /**
+         * Wert einer eigenen Variable, null wenn sie (noch) nicht existiert.
+         */
+        protected function OwnValue(string $Ident): mixed
+        {
+            return @$this->GetIDForIdent($Ident) ? $this->GetValue($Ident) : null;
+        }
+
+        /**
+         * MAC des Geräts in der Schreibweise der API (AA-BB-CC-DD-EE-FF).
+         */
+        protected function Mac(): string
+        {
+            return strtoupper(str_replace(':', '-', trim($this->ReadPropertyString(Property::MAC))));
+        }
+
+        /**
+         * Definitionstabelle der Gerätevariablen (für VariableWriter).
+         */
+        protected function VariableDefinitions(): array
+        {
+            return Variables::Definitions;
+        }
+
+        /**
+         * lastSeen und uptime stammen nicht vom selben Zeitpunkt: kleine Sprünge der Startzeit ignorieren.
+         */
+        protected function SkipValue(string $Ident, mixed $Value): bool
+        {
+            return ($Ident === Variables::RunningSince) && (abs($this->GetValue($Ident) - $Value) < Status::StartTimeTolerance);
+        }
+
+        /**
+         * Pfad der Site (mit abschließendem Schrägstrich).
+         */
+        protected function SitePath(): string
+        {
+            return 'sites/' . $this->ReadPropertyString(Property::SiteId) . '/';
+        }
+
+        /**
+         * Prüft vor einem Befehl, ob Site und MAC eingetragen sind.
+         */
+        protected function CheckConfiguration(): bool
+        {
+            if (($this->ReadPropertyString(Property::SiteId) === '') || ($this->Mac() === '')) {
+                echo $this->Translate('Site ID and MAC address are required.') . PHP_EOL;
+                return false;
+            }
+            return true;
+        }
+
+        /**
+         * Pfad des Geräts für Befehle (Reboot, Locate).
+         */
+        private function DevicePath(): string
+        {
+            return $this->SitePath() . 'devices/' . $this->Mac();
+        }
+
+        /**
+         * Sucht das eigene Gerät in der Geräteliste und schreibt die Werte.
+         * Fehlt das Gerät mehrfach in Folge, wechselt der Instanzstatus.
+         */
+        private function UpdateDevice(array $Devices): void
+        {
+            $Mac = $this->Mac();
+            if ($Mac === '') {
+                return;
+            }
+            foreach ($Devices as $Device) {
+                if (strtoupper((string) ($Device['mac'] ?? '')) !== $Mac) {
+                    continue;
+                }
+                $this->MissingCount = 0;
+                if ($this->GetStatus() !== IS_ACTIVE) {
+                    $this->SetStatus(IS_ACTIVE);
+                }
+                $this->Bands = DeviceData::RadioBands($Device);
+                $this->WriteValues($this->AdjustValues(array_merge(
+                    DeviceData::CommonValues($Device),
+                    DeviceData::AccessPointValues($Device),
+                    DeviceData::SwitchValues($Device, $this->WithPortTraffic())
+                )));
+                $this->DeviceUpdated($Device);
+                // Gerätekonfiguration kurz nach dem ersten Polling lesen (danach im eigenen Intervall).
+                if (!$this->ConfigLoaded) {
+                    $this->SetTimerInterval(DeviceConfig::Timer, DeviceConfig::StartDelay);
+                }
+                return;
+            }
+            $this->MissingCount = $this->MissingCount + 1;
+            $this->SendDebug('Device missing', $Mac . ' (' . $this->MissingCount . ')', 0);
+            if (($this->MissingCount >= Status::MissingLimit) && ($this->GetStatus() !== Status::NotFound)) {
+                $this->SetStatus(Status::NotFound);
+            }
+        }
+    }
+
+    /**
+     * Gemeinsame Basis der Switch-Instanzen (Switch und Agile Series Switch).
+     * Zusätzlich zur Geräteliste: Port-Konfiguration mit PoE-Schaltern.
+     *
+     * @property int[] $PoePorts Ports mit PoE aus der Geräteliste
+     * @property array $Profiles Port => Profil-ID aus der Port-Konfiguration
+     * @property int[] $PoeOff Ports, deren PoE laut Konfiguration aus ist
+     * @property int[] $Ports alle Ports aus der Geräteliste
+     * @property array $PortNames Port => Name aus der Port-Konfiguration
+     * @property int[] $ControllerPorts Ports, an denen der Controller hängt (aus der Topologie)
+     */
+    abstract class OmadaSwitchBase extends OmadaDevice
+    {
+        use Tile;
+
+        /** Texte des Kachel-Skripts (libs/tile/switch.js). */
+        private const TileTexts = ['Port %d', 'Connected', 'Port active', 'Port inactive', 'Disable port', 'Enable port', 'PoE on', 'Switch PoE off', 'Switch PoE on', 'Protected: connection to the controller or entered as protected port', 'Link', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'PoE', 'PoE off', 'Off', 'On', 'Site setting', 'LED', 'Reboot', 'Reboot the switch?', 'No link', 'Ports up', 'CPU', 'Memory', 'Clients', 'No port data yet', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?'];
+
+        /**
+         * Interne Funktion des SDK.
+         */
+        public function Create(): void
+        {
+            //Never delete this line!
+            parent::Create();
+            $this->RegisterPropertyBoolean(Property::PortTraffic, false);
+            $this->RegisterPropertyString(Property::ProtectedPorts, '');
+            $this->ControllerPorts = [];
+            $this->PoePorts = [];
+            $this->Profiles = [];
+            $this->PoeOff = [];
+            $this->Ports = [];
+            $this->PortNames = [];
+        }
+
+        /**
+         * Interne Funktion des SDK.
+         */
+        public function ApplyChanges(): void
+        {
+            $this->PoePorts = [];
+            $this->Profiles = [];
+            $this->PoeOff = [];
+            $this->Ports = [];
+            $this->PortNames = [];
+            $this->ControllerPorts = [];
+            //Never delete this line!
+            parent::ApplyChanges();
+            $this->RegisterTile();
+        }
+
+        /**
+         * Interne Funktion des SDK.
+         */
+        public function RequestAction(string $Ident, mixed $Value): void
+        {
+            if ($this->ProcessTileAction($Ident, $Value)) {
+                return;
+            }
+            if (preg_match('/^' . str_replace('%d', '(\d+)', Variables::PortPoeEnable) . '$/', $Ident, $Match)) {
+                $this->SetPortPoe((int) $Match[1], (bool) $Value);
+                return;
+            }
+            if (preg_match('/^' . str_replace('%d', '(\d+)', Variables::PortEnable) . '$/', $Ident, $Match)) {
+                $this->SetPortEnabled((int) $Match[1], (bool) $Value);
+                return;
+            }
+            parent::RequestAction($Ident, $Value);
+        }
+
+        /**
+         * Schaltet PoE an einem Port.
+         * Aktiviert dabei am Port „Profil überschreiben“ (sonst ignoriert der Controller die Einstellung).
+         */
+        public function SetPortPoe(int $Port, bool $Enable): bool
+        {
+            if (!$this->CheckConfiguration()) {
+                return false;
+            }
+            if (!in_array($Port, $this->PoePorts, true)) {
+                echo sprintf($this->Translate('Port %d does not support PoE.'), $Port) . PHP_EOL;
+                return false;
+            }
+            if (!isset($this->Profiles[$Port])) {
+                // Profil-ID fehlt noch (Konfiguration noch nicht gelesen).
+                if (!$this->LoadPortConfig() || !isset($this->Profiles[$Port])) {
+                    echo sprintf($this->Translate('Port %d does not exist.'), $Port) . PHP_EOL;
+                    return false;
+                }
+            }
+            $Path = $this->SitePath() . sprintf(SwitchConfig::PortPath, $this->Mac(), $Port);
+            if ($this->RequestToIO(HTTP::PATCH, $Path, DeviceData::PoeBody($this->Profiles[$Port], $Enable)) === false) {
+                return false;
+            }
+            $PoeOff = array_values(array_diff($this->PoeOff, [$Port]));
+            if (!$Enable) {
+                $PoeOff[] = $Port;
+            }
+            $this->PoeOff = $PoeOff;
+            $Values = [sprintf(Variables::PortPoeEnable, $Port) => $Enable];
+            if (!$Enable) {
+                $Values[sprintf(Variables::PortPoe, $Port)] = 0.0;
+            }
+            foreach ($Values as $Ident => $Value) {
+                if (@$this->GetIDForIdent($Ident)) {
+                    $this->SetValue($Ident, $Value);
+                }
+            }
+            $this->PushTile();
+            return true;
+        }
+
+        /**
+         * Schaltet einen Port ein oder aus.
+         * Ports zum Controller (Topologie) und eingetragene geschützte Ports lassen sich nicht ausschalten.
+         */
+        public function SetPortEnabled(int $Port, bool $Enable): bool
+        {
+            if (!$this->CheckConfiguration()) {
+                return false;
+            }
+            if (!in_array($Port, $this->Ports, true)) {
+                echo sprintf($this->Translate('Port %d does not exist.'), $Port) . PHP_EOL;
+                return false;
+            }
+            if (!$Enable && in_array($Port, $this->ProtectedPorts(), true)) {
+                echo sprintf($this->Translate('Port %d is protected and cannot be disabled.'), $Port) . PHP_EOL;
+                return false;
+            }
+            $Path = $this->SitePath() . sprintf(SwitchConfig::PortStatusPath, $this->Mac(), $Port);
+            if ($this->RequestToIO(HTTP::PUT, $Path, ['status' => $Enable ? 1 : 0]) === false) {
+                return false;
+            }
+            $Ident = sprintf(Variables::PortEnable, $Port);
+            if (@$this->GetIDForIdent($Ident)) {
+                $this->SetValue($Ident, $Enable);
+            }
+            $this->PushTile();
+            return true;
+        }
+
+        /**
+         * Daten der Kachel: Kennzahlen und je Port Link, PoE-Leistung, PoE-Schalter und Raten.
+         */
+        protected function GetTileData(): array
+        {
+            $Ports = [];
+            $Names = $this->PortNames;
+            $Protected = $this->ProtectedPorts();
+            foreach ($this->Ports as $Port) {
+                $Ports[] = [
+                    'port'      => $Port,
+                    'name'      => (string) ($Names[$Port] ?? ''),
+                    'link'      => $this->OwnValue(sprintf(Variables::PortLink, $Port)),
+                    'poe'       => $this->OwnValue(sprintf(Variables::PortPoe, $Port)),
+                    'poeEnable' => $this->TileVariable(sprintf(Variables::PortPoeEnable, $Port)),
+                    'enable'    => $this->TileVariable(sprintf(Variables::PortEnable, $Port)),
+                    'protected' => in_array($Port, $Protected, true),
+                    'rx'        => $this->OwnValue(sprintf(Variables::PortRx, $Port)),
+                    'tx'        => $this->OwnValue(sprintf(Variables::PortTx, $Port))
+                ];
+            }
+            return [
+                'status'    => $this->TileVariable(Variables::Status),
+                'cpu'       => $this->TileVariable(Variables::CpuUtil),
+                'mem'       => $this->TileVariable(Variables::MemUtil),
+                'clients'   => $this->TileVariable(Variables::Clients),
+                'poePower'  => $this->TileVariable(Variables::PoePower),
+                'poeRemain' => $this->TileVariable(Variables::PoeRemain),
+                'led'       => $this->TileVariable(Variables::Led),
+                'ports'     => $Ports
+            ];
+        }
+
+        /**
+         * Texte des Kachel-Skripts.
+         */
+        protected function GetTileTextKeys(): array
+        {
+            return self::TileTexts;
+        }
+
+        /**
+         * Gemeinsames Kachel-Skript beider Switch-Module.
+         */
+        protected function GetTileScriptFile(): string
+        {
+            return __DIR__ . '/tile/switch.js';
+        }
+        /**
+         * Pfad der Port-Konfiguration (mit %s für die MAC).
+         */
+        abstract protected function InfoPath(): string;
+
+        /**
+         * Empfangs- und Senderate je Port als Variablen (Eigenschaft).
+         */
+        protected function WithPortTraffic(): bool
+        {
+            return $this->ReadPropertyBoolean(Property::PortTraffic);
+        }
+
+        /**
+         * Abgeschaltete PoE-Ports: Der Controller meldet weiter die letzten Messwerte (live geprüft),
+         * daher Leistung 0 W, solange PoE laut Konfiguration aus ist.
+         */
+        protected function AdjustValues(array $Values): array
+        {
+            foreach ($this->PoeOff as $Port) {
+                $Ident = sprintf(Variables::PortPoe, $Port);
+                if (isset($Values[$Ident])) {
+                    $Values[$Ident][2] = 0.0;
+                }
+            }
+            return $Values;
+        }
+
+        /**
+         * Merkt sich die Ports und PoE-Ports aus der Geräteliste.
+         */
+        protected function DeviceUpdated(array $Device): void
+        {
+            $this->PoePorts = DeviceData::PoePorts($Device);
+            $this->Ports = DeviceData::SwitchPorts($Device);
+            $this->PushTile();
+        }
+
+        /**
+         * Port-Konfiguration nach der allgemeinen Konfiguration lesen.
+         */
+        protected function ConfigUpdated(): bool
+        {
+            return $this->LoadPortConfig();
+        }
+
+        /**
+         * Kachel neu zeichnen.
+         */
+        protected function RefreshTile(): void
+        {
+            $this->PushTile();
+        }
+
+        /**
+         * Geschützte Ports: Controller-Port aus der Topologie und Eigenschaft „Geschützte Ports“.
+         *
+         * @return int[]
+         */
+        protected function ProtectedPorts(): array
+        {
+            return array_values(array_unique(array_merge($this->ControllerPorts, DeviceData::ParsePorts($this->ReadPropertyString(Property::ProtectedPorts)))));
+        }
+
+        /**
+         * Liest die Port-Konfiguration (PoE an/aus, Profile, Namen) des Switches.
+         */
+        private function LoadPortConfig(): bool
+        {
+            $Result = $this->RequestToIO(HTTP::GET, $this->SitePath() . sprintf($this->InfoPath(), $this->Mac()));
+            if (!is_array($Result)) {
+                return false;
+            }
+            $Config = DeviceData::PortConfig($Result, $this->PoePorts);
+            $this->Profiles = $Config['Profiles'];
+            $this->PortNames = $Config['Names'];
+            $PoeOff = [];
+            foreach ($Config['Values'] as [, $Port, $Enabled]) {
+                if (!$Enabled) {
+                    $PoeOff[] = $Port;
+                }
+            }
+            $this->PoeOff = $PoeOff;
+            $this->WriteValues($Config['Values']);
+            // Controller-Port aus der Topologie (optionale Zusatzabfrage: Fehler nur im Debug)
+            $Topology = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . SwitchConfig::TopologyPath, null, 'v2');
+            if (isset($Topology[Flow::Result]) && is_array($Topology[Flow::Result])) {
+                $this->ControllerPorts = DeviceData::ControllerPorts($Topology[Flow::Result], $this->Mac());
+            } else {
+                $this->SendDebug('Topology', $Topology[Flow::Error] ?? 'no data', 0);
+            }
+            return true;
         }
     }
 }

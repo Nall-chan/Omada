@@ -1,15 +1,18 @@
 {
     "id": "{8A16DB7A-4364-BD9F-6655-C9D50E243F30}",
     "name": "Omada IO",
-    "type": 1,
+    "type": 2,
     "vendor": "TP-Link",
     "aliases": [],
-    "parentRequirements": [],
+    "parentRequirements": [
+        "{8E4D9B23-E0F2-1E05-41D8-C21EA53B8706}"
+    ],
     "childRequirements": [
         "{1454367C-E0FB-EB0C-40C3-58E56BE65449}"
     ],
     "implemented": [
-        "{493E30A2-019A-B3BA-2642-083F773B8E56}"
+        "{493E30A2-019A-B3BA-2642-083F773B8E56}",
+        "{9082C662-7864-D5CA-863F-53999200D897}"
     ],
     "prefix": "OMADA",
     "url": "https://github.com/Nall-chan/Omada"
