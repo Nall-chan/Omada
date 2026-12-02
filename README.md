@@ -12,7 +12,7 @@
 Anbindung eines TP-Link Omada Software Defined Networking (SDN) Controllers an Symcon über die offizielle Open API des Controllers.
 
 > [!WARNING]
-> Die Library befindet sich in der Entwicklung. Funktionsumfang, Statusvariablen und Funktionen können sich bis zur ersten veröffentlichten Version noch ändern.
+> Die Library befindet sich in der Testphase (Version 0.90). Statusvariablen und Funktionen können sich bis zur Version 1.00 noch ändern.
 
 ## Inhaltsverzeichnis <!-- omit in toc -->
 
@@ -29,6 +29,7 @@ Anbindung eines TP-Link Omada Software Defined Networking (SDN) Controllers an S
   - [Omada AP](#omada-ap)
   - [Omada Switch](#omada-switch)
   - [Omada Agile Series Switch](#omada-agile-series-switch)
+  - [Omada Gateway](#omada-gateway)
   - [Omada Clients](#omada-clients)
   - [Omada Discovery](#omada-discovery)
 - [5. Anhang](#5-anhang)
@@ -36,14 +37,21 @@ Anbindung eines TP-Link Omada Software Defined Networking (SDN) Controllers an S
   - [2. Changelog](#2-changelog)
   - [3. Spenden](#3-spenden)
 - [6. Lizenz](#6-lizenz)
+- [7. Rechtliche Hinweise](#7-rechtliche-hinweise)
 
 ## 1. Funktionsumfang
 
-- Anmeldung am Omada Controller über die Open API.
-- Konfigurator zum Anlegen der Instanzen für Sites, Access Points, Switches und Clients.
-- Abfrage der Zustände von Access Points, Switches und Clients.
-
-Geplant sind unter anderem Statusvariablen und Aktionen für die Geräte (z. B. PoE, LED, Neustart, WLAN), eine Gateway-Instanz, sofortige Aktualisierung per Webhook des Controllers sowie Kacheln für Topologie und Switch-Ports.
+- Anmeldung am Omada Controller über die Open API, wahlweise mit Client-ID und Secret oder mit API-Key (Controller ab 6.4).
+- Discovery findet Omada Controller im lokalen Netz und legt die Omada IO an.
+- Konfigurator zum Anlegen der Instanzen für Sites, Gateways, Access Points, Switches und Clients.
+- Zentrale Abfrage aller Geräte und Clients in einem einstellbaren Intervall.
+- Sofortige Aktualisierung bei Ereignissen des Controllers (z. B. Client verbunden oder getrennt) über Syslog.
+- Site: Übersicht der Geräte, freie Switch-Ports, PoE-Leistung, Alarme, Schalter je SSID.
+- Access Points: Zustand, Auslastung, Clients und Datenraten je Band, LED, Ortung, Neustart.
+- Switches: Zustand, Link und PoE je Port, Ports und PoE schalten, LED, Ortung, Neustart.
+- Gateways: Zustand, öffentliche IP und je WAN-Port Verbindung, Internetzugang, Raten, Latenz und Paketverlust (nach Herstellerdoku, noch nicht mit einem Gateway getestet).
+- Clients: Anzahl der Clients, Anwesenheit ausgewählter Clients, Clients sperren, entsperren und neu verbinden.
+- Eigene Kacheln für die Kachel-Visualisierung: Topologie der Site, Switch-Frontpanel, Access Point und Client-Liste.
 
 ## Vorbemerkungen
 
@@ -51,55 +59,64 @@ Geplant sind unter anderem Statusvariablen und Aktionen für die Geräte (z. B. 
 
 Die Library nutzt ausschließlich die Open API (Northbound API) des Omada Controllers. Geräte werden nicht direkt angesprochen, sondern immer über den Controller.
 
+Das Modul für Omada-Gateways ist nach der Herstellerdoku umgesetzt und noch nicht mit einem echten Gateway getestet.
+
 ### Zur Integration von Geräten
 
-Im Omada Controller muss unter `Settings` > `Platform Integration` > `Open API` (Bezeichnung laut Herstellerdoku für Controller 6.4) ein Zugang (Credential) angelegt werden. Client ID, Client Secret und Omada ID werden in der [Omada IO](Omada%20IO/) eingetragen.
+Im Omada Controller muss unter `Settings` > `Platform Integration` > `Open API` ein Zugang angelegt werden. Je nach Art des Zugangs werden Client-ID und Client-Secret oder der API-Key in der [Omada IO](Omada%20IO/) eingetragen. Die Omada-ID ermittelt die Instanz selbst.
 
 > [!IMPORTANT]
-> Das Client Secret zeigt der Controller nur einmal beim Anlegen an.
+> Das Client-Secret bzw. den API-Key zeigt der Controller nur einmal beim Anlegen an. Der Zugang benötigt eine Rolle mit Schreibrechten, wenn Geräte geschaltet oder Syslog über die Instanz eingerichtet werden sollen.
+
+Für die sofortige Aktualisierung bei Ereignissen sendet der Controller seine Meldungen per Syslog an einen UDP Socket in Symcon. Die Einrichtung übernimmt die [Omada IO](Omada%20IO/) per Knopfdruck.
 
 ## 2. Voraussetzungen
 
 - Symcon ab Version 8.1
-- Omada Software Controller oder Hardware Controller mit aktivierter Open API
+- Omada Software Controller, Hardware Controller oder Cloud-Based Controller mit aktivierter Open API (getestet mit Controller 6.4)
 
 ## 3. Software-Installation
 
-Über den Module Store ist die Library noch nicht verfügbar. Bis dahin kann sie im Module Control über die URL `https://github.com/Nall-chan/Omada` hinzugefügt werden.
+Über den Module Store die Library `Omada Controller` installieren.  
+Alternativ kann sie im Module Control über die URL `https://github.com/Nall-chan/Omada` hinzugefügt werden.
 
 ## 4. Enthaltene Module
 
 ### [Omada IO](Omada%20IO/)
 
-Anmeldung am Omada Controller und Weiterleitung aller Anfragen der anderen Instanzen.
+Anmeldung am Omada Controller, zentrale Abfrage der Geräte und Clients, Empfang der Ereignisse per Syslog und Weiterleitung aller Anfragen der anderen Instanzen.
 
 ### [Omada Konfigurator](Omada%20Configurator/)
 
-Listet die Sites und Geräte des Controllers auf und legt die passenden Instanzen an.
+Listet die Sites, Geräte und Clients des Controllers auf und legt die passenden Instanzen an.
 
 ### [Omada Site](Omada%20Site/)
 
-Instanz für eine Site des Controllers. Ist im Aufbau.
+Übersicht einer Site: verbundene Geräte, freie Switch-Ports, PoE-Leistung, Alarme, Schalter je SSID. Kachel mit der Topologie der Site.
 
 ### [Omada AP](Omada%20AP/)
 
-Instanz für einen Omada Access Point.
+Instanz für einen Omada Access Point mit Zustand, Auslastung und Clients je Band, LED, Ortung und Neustart. Eigene Kachel.
 
 ### [Omada Switch](Omada%20Switch/)
 
-Instanz für einen Omada Switch.
+Instanz für einen Omada Switch mit Link und PoE je Port, Ports und PoE schalten, LED, Ortung und Neustart. Kachel mit Frontpanel.
 
 ### [Omada Agile Series Switch](Omada%20Switch%20ES/)
 
-Instanz für einen Switch der Omada Agile Series (ES).
+Wie [Omada Switch](Omada%20Switch/), für Switches der Omada Agile Series (ES).
+
+### [Omada Gateway](Omada%20Gateway/)
+
+Instanz für ein Omada Gateway mit Zustand, öffentlicher IP und dem Zustand der WAN-Ports, Ortung und Neustart.
 
 ### [Omada Clients](Omada%20Clients/)
 
-Instanz für die Clients einer Site.
+Clients einer Site: Anzahl, Anwesenheit ausgewählter Clients, sperren, entsperren und neu verbinden. Kachel mit Client-Liste und Schnellfilter.
 
 ### [Omada Discovery](Omada%20Discovery/)
 
-Suche nach Omada Controllern im Netzwerk. Noch nicht funktionsfähig.
+Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Omada-ID an.
 
 ## 5. Anhang
 
@@ -107,20 +124,21 @@ Suche nach Omada Controllern im Netzwerk. Noch nicht funktionsfähig.
 
 | Modul                     | Typ          | GUID                                   |
 | ------------------------- | ------------ | -------------------------------------- |
-| Omada IO                  | I/O          | {8A16DB7A-4364-BD9F-6655-C9D50E243F30} |
-| Omada Configurator        | Konfigurator | {5C9AA2D9-28F0-D21E-C9DF-E3FCF7F07A6E} |
+| Omada IO                  | Splitter     | {8A16DB7A-4364-BD9F-6655-C9D50E243F30} |
+| Omada Konfigurator        | Konfigurator | {5C9AA2D9-28F0-D21E-C9DF-E3FCF7F07A6E} |
 | Omada Discovery           | Discovery    | {BA79492F-F51E-9F38-05A4-3585315E32D6} |
 | Omada Site                | Gerät        | {4A7755CB-D758-0FBB-D8BE-98842C9F03F8} |
 | Omada AP                  | Gerät        | {B2DEEBE5-6C9A-0670-D140-FCE85057B1C2} |
 | Omada Switch              | Gerät        | {DCC8CDD7-7DB3-4901-A220-887CD79A33C4} |
 | Omada Agile Series Switch | Gerät        | {2E8E4A0D-8A60-4D85-8C92-1F34A611BFEC} |
+| Omada Gateway             | Gerät        | {E0E191D9-4950-4579-AFA9-2F650830A7A4} |
 | Omada Clients             | Gerät        | {22C955CC-6574-4837-9689-875E2DC0DB8E} |
 
 ### 2. Changelog
 
-Version 0.1:
+Version 0.90:
 
-- In Entwicklung, noch nicht veröffentlicht.
+- Erste veröffentlichte Version (Testphase).
 
 ### 3. Spenden
 
@@ -135,3 +153,11 @@ Wunschliste:
 ## 6. Lizenz
 
 [Custom NC-SA](LICENSE)
+
+## 7. Rechtliche Hinweise
+
+Diese Library ist ein privates, unabhängiges Projekt. Es besteht keine Verbindung zur TP-Link Deutschland GmbH (Düsseldorf) oder zu anderen Gesellschaften der TP-Link-Gruppe. Die Library wird von diesen Unternehmen weder unterstützt noch geprüft oder freigegeben.
+
+Die Kenntnisse über die Schnittstelle stammen aus der frei verfügbaren Dokumentation der Omada Open API des Herstellers.
+
+TP-Link und Omada sind Marken bzw. eingetragene Marken ihrer jeweiligen Inhaber. Sie werden hier nur verwendet, um die kompatiblen Geräte und Programme zu bezeichnen.

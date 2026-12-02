@@ -5,7 +5,8 @@
             "name": "Discovery",
             "add": false,
             "delete": true,
-            "rowCount": 3,
+            "discoveryInterval": 300,
+            "rowCount": 5,
             "sort": {
                 "column": "IPAddress",
                 "direction": "ascending"
@@ -17,19 +18,19 @@
                     "width": "160px"
                 },
                 {
-                    "caption": "Servername",
-                    "name": "servername",
-                    "width": "250px"
-                },
-                {
                     "caption": "Name",
                     "name": "name",
                     "width": "auto"
                 },
                 {
+                    "caption": "Model",
+                    "name": "model",
+                    "width": "200px"
+                },
+                {
                     "caption": "Version",
                     "name": "version",
-                    "width": "100px"
+                    "width": "120px"
                 }
             ],
             "values": []
@@ -49,6 +50,10 @@
                         "name": "ErrorText",
                         "type": "Label",
                         "caption": "This can be due to the network environment,\r\nsince Symcon is operated behind a NAT."
+                    },
+                    {
+                        "type": "Label",
+                        "caption": "The controller answers broadcasts on UDP port 27001 only in its own network segment."
                     }
                 ]
             }

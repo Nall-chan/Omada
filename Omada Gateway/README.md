@@ -1,0 +1,205 @@
+[![SDK](https://img.shields.io/badge/Symcon-PHPModul-red.svg)](https://www.symcon.de/service/dokumentation/entwicklerbereich/sdk-tools/sdk-php/)
+[![Module Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.version&label=Modul%20Version&color=blue)](https://github.com/Nall-chan/Omada)
+[![Symcon Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.compatibility.version&suffix=%3E&label=Symcon%20Version&color=green)](https://www.symcon.de/de/service/dokumentation/installation/migrationen/v80-v81-q3-2025/)  
+[![License](https://img.shields.io/badge/License-Custom--NC--SA-green.svg)](#10-lizenz)
+[![Check Style](https://github.com/Nall-chan/Omada/workflows/Check%20Style/badge.svg)](https://github.com/Nall-chan/Omada/actions)
+[![Run Tests](https://github.com/Nall-chan/Omada/workflows/Run%20Tests/badge.svg)](https://github.com/Nall-chan/Omada/actions)  
+[![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](#2-spenden)
+[![Wunschliste](https://img.shields.io/badge/Wunschliste-Amazon-ff69fb.svg)](#2-spenden)
+
+# Omada Gateway <!-- omit in toc -->
+
+Instanz für ein Omada Gateway (Router), das von einem TP-Link Omada SDN Controller verwaltet wird.
+
+> [!WARNING]
+> Das Modul ist nach der Open-API-Dokumentation des Controllers (Version 6.4) umgesetzt und wurde noch nicht mit einem echten Gateway getestet. Rückmeldungen sind willkommen: Mit dem Knopf `Testdaten sammeln` lassen sich die anonymisierten Rohdaten des Gateways als Datei herunterladen und im Symcon-Forum anhängen. Sie sind die Grundlage für weitere Werte und eine eigene Kachel.
+
+## Inhaltsverzeichnis <!-- omit in toc -->
+
+- [1. Funktionsumfang](#1-funktionsumfang)
+- [2. Voraussetzungen](#2-voraussetzungen)
+- [3. Software-Installation](#3-software-installation)
+- [4. Einrichten der Instanzen in Symcon](#4-einrichten-der-instanzen-in-symcon)
+  - [Konfigurationsseite](#konfigurationsseite)
+  - [Aktionsbereich](#aktionsbereich)
+  - [Instanzstatus](#instanzstatus)
+- [5. Statusvariablen](#5-statusvariablen)
+- [6. Visualisierung](#6-visualisierung)
+  - [Kachel Visualisierung](#kachel-visualisierung)
+  - [WebFront Visualisierung](#webfront-visualisierung)
+- [7. PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+- [8. Aktionen](#8-aktionen)
+- [9. Anhang](#9-anhang)
+  - [1. Changelog](#1-changelog)
+  - [2. Spenden](#2-spenden)
+- [10. Lizenz](#10-lizenz)
+
+## 1. Funktionsumfang
+
+- Zustand des Gateways (Verbindungszustand inkl. Neustart, Firmware-Update und Einrichtung), CPU- und Speicherauslastung, Startzeitpunkt, Firmwareversion, IP-Adresse und öffentliche IP-Adresse.
+- Je WAN-Port: Verbindung, Internetzugang, IP-Adresse, Download- und Upload-Rate, Latenz, Paketverlust und Anbieter.
+- Bedienung: Ortung (LED blinkt) und Neustart.
+
+Die Werte aus der Geräteliste kommen aus dem zentralen Abfragezyklus der [Omada IO](../Omada%20IO/). Nach jeder Abfrage liest die Instanz zusätzlich den Zustand der WAN-Ports (`gateways/{MAC}/wan-status`).
+
+## 2. Voraussetzungen
+
+- Symcon ab Version 8.1
+- Eingerichtete [Omada IO](../Omada%20IO/)
+- Omada Gateway, das vom Controller verwaltet wird
+
+## 3. Software-Installation
+
+Siehe [Haupt-README](../README.md#3-software-installation).
+
+## 4. Einrichten der Instanzen in Symcon
+
+> [!TIP]
+> Instanzen dieses Moduls werden am einfachsten über den [Omada Konfigurator](../Omada%20Configurator/) angelegt. Er trägt Site-ID und MAC-Adresse ein und verbindet die Instanz mit der Omada IO.
+
+Eine manuell angelegte Instanz muss mit der Omada IO verbunden werden. Site-ID und MAC-Adresse sind dann selbst einzutragen.
+
+### Konfigurationsseite
+
+| Eigenschaft            | Name     | Typ    | Standardwert | Beschreibung                                                                          |
+| ---------------------- | -------- | ------ | ------------ | ------------------------------------------------------------------------------------- |
+| Site-ID                | `SiteId` | string | (leer)       | ID der Site im Omada Controller, zu der das Gateway gehört (interne ID, nicht der Name). |
+| MAC-Adresse des Geräts | `MAC`    | string | (leer)       | MAC-Adresse des Gateways, z. B. `AA-BB-CC-DD-EE-FF` oder `AA:BB:CC:DD:EE:FF`.            |
+
+Fehlt eine der beiden Angaben, bleibt die Instanz inaktiv (Status 104) und empfängt keine Daten.
+
+Beispiel:
+
+```php
+IPS_SetProperty(12345, 'SiteId', '0123456789abcdef01234567');
+IPS_SetProperty(12345, 'MAC', 'AA-BB-CC-DD-EE-FF');
+IPS_ApplyChanges(12345);
+```
+
+### Aktionsbereich
+
+| Schaltfläche      | Funktion                                                                  |
+| ----------------- | ------------------------------------------------------------------------- |
+| Ortung ein        | Schaltet die Ortung ein (`OMADA_Locate($id, true)`).                      |
+| Ortung aus        | Schaltet die Ortung aus (`OMADA_Locate($id, false)`).                     |
+| Gerät neu starten | Startet das Gateway nach einer Sicherheitsabfrage neu (`OMADA_Reboot($id)`). |
+| Testdaten sammeln | Stellt die anonymisierten Rohdaten des Geräts als JSON-Datei zum Download bereit, z. B. für Fehlermeldungen im Forum (`OMADA_CollectTestData($id)`). |
+
+> [!CAUTION]
+> Ein Neustart des Gateways unterbricht den Internetzugang des ganzen Netzes, bis das Gateway wieder bereit ist.
+
+### Instanzstatus
+
+| Code | Bedeutung                                                                                   |
+| ---- | ------------------------------------------------------------------------------------------- |
+| 102  | Aktiv                                                                                       |
+| 104  | Inaktiv, Site-ID oder MAC-Adresse fehlt                                                     |
+| 201  | Gerät am Controller nicht gefunden: Das Gateway fehlte in 3 Abfragen in Folge in der Geräteliste |
+
+## 5. Statusvariablen
+
+Die Statusvariablen werden automatisch angelegt, sobald der Controller den jeweiligen Wert liefert. Werte, die der Controller nicht meldet, erzeugen keine Variable.
+
+| Name                   | Ident          | Typ     | Beschreibung                                                                 |
+| ---------------------- | -------------- | ------- | ---------------------------------------------------------------------------- |
+| Verbindungszustand     | `Status`       | integer | Zustand laut Controller (Getrennt, Verbunden, Ausstehend, Heartbeat ausgeblieben, Isoliert, Neustart, Firmware-Update, Wird eingerichtet). |
+| CPU-Auslastung         | `CpuUtil`      | integer | in %                                                                         |
+| Speicherauslastung     | `MemUtil`      | integer | in %                                                                         |
+| Läuft seit             | `RunningSince` | integer | Startzeitpunkt (Datum/Uhrzeit)                                               |
+| Firmwareversion        | `Firmware`     | string  |                                                                              |
+| IP-Adresse             | `IPAddress`    | string  | IP-Adresse des Gateways im LAN                                               |
+| Öffentliche IP-Adresse | `PublicIP`     | string  | Öffentliche IP-Adresse laut Controller                                       |
+| Ortung                 | `Locate`       | boolean | Ortung ein/aus (bedienbar); zeigt den zuletzt gesendeten Befehl              |
+| WAN n Verbindung       | `WanNLink`     | boolean | Link des WAN-Ports (Verbunden/Getrennt)                                      |
+| WAN n Internet         | `WanNInternet` | boolean | Internetzugang über diesen Port (Online/Offline)                             |
+| WAN n IP-Adresse       | `WanNIP`       | string  | IP-Adresse des WAN-Ports                                                     |
+| WAN n Download         | `WanNDownload` | float   | Empfangsrate in Mbit/s                                                       |
+| WAN n Upload           | `WanNUpload`   | float   | Senderate in Mbit/s                                                          |
+| WAN n Latenz           | `WanNLatency`  | integer | in ms                                                                        |
+| WAN n Paketverlust     | `WanNLoss`     | float   | in %                                                                         |
+| WAN n Anbieter         | `WanNProvider` | string  | Name des Anbieters laut Controller                                           |
+
+`n` ist die Portnummer des Gateways. Berücksichtigt werden Ports vom Typ WAN sowie WAN/LAN-Ports, die als WAN eingestellt sind.
+
+> [!NOTE]
+> Die Doku des Controllers gibt die WAN-Raten in KB/s an. Das Modul rechnet mit 1 KB = 1000 Byte in Mbit/s um und wertet `rxRate` als Download. Beides ist noch nicht an einem echten Gateway geprüft.
+
+## 6. Visualisierung
+
+### Kachel Visualisierung
+
+Das Modul hat keine eigene Kachel. Die Kachel-Visualisierung zeigt die Instanz als Liste ihrer Statusvariablen.
+
+### WebFront Visualisierung
+
+Das WebFront zeigt die Statusvariablen. Font-Awesome-Symbole (z. B. bei den WAN-Variablen) werden im klassischen WebFront nicht angezeigt.
+
+## 7. PHP-Befehlsreferenz
+
+```php
+bool OMADA_Reboot(integer $InstanzID);
+```
+
+Startet das Gateway neu. Rückgabe `true`, wenn der Controller den Befehl angenommen hat.
+
+```php
+OMADA_Reboot(12345);
+```
+
+```php
+bool OMADA_Locate(integer $InstanzID, bool $Enable);
+```
+
+Schaltet die Ortung (blinkende LED) ein (`true`) oder aus (`false`).
+
+```php
+OMADA_Locate(12345, true);
+```
+
+```php
+bool OMADA_UpdateWanStatus(integer $InstanzID);
+```
+
+Liest den Zustand der WAN-Ports sofort. Wird sonst nach jeder Abfrage der Omada IO automatisch ausgeführt.
+
+```php
+OMADA_UpdateWanStatus(12345);
+```
+
+```php
+string OMADA_CollectTestData(integer $InstanzID);
+```
+
+Sammelt die Rohdaten aller Endpunkte, die das Modul für dieses Gerät auswertet, und liefert sie anonymisiert als JSON in Form einer Data-URL (`data:application/json;base64,…`). MAC-Adressen und öffentliche IP-Adressen werden durch Platzhalter ersetzt, Seriennummern und Schlüssel entfernt; Adressen im LAN bleiben erhalten. Fehler einzelner Endpunkte stehen mit im Ergebnis. Der Knopf `Testdaten sammeln` bietet die Datei in der Konsole zum Download an.
+
+```php
+echo OMADA_CollectTestData(12345);
+```
+
+Fehler (z. B. Controller nicht erreichbar) werden als Meldung ausgegeben, die Funktionen liefern dann `false`.
+
+## 8. Aktionen
+
+**Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**
+
+Bedienbar ist die Variable `Ortung`.
+
+## 9. Anhang
+
+### 1. Changelog
+
+Siehe [Changelog der Library](../README.md#2-changelog).
+
+### 2. Spenden
+
+Schenkungen als Unterstützung für den Autor werden hier akzeptiert:
+
+PayPal:  
+[![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)
+
+Wunschliste:  
+[![Wunschliste](https://img.shields.io/badge/Wunschliste-Amazon-ff69fb.svg)](https://www.amazon.de/hz/wishlist/ls/YU4AI9AQT9F?ref_=wl_share)
+
+## 10. Lizenz
+
+[Custom NC-SA](../LICENSE)

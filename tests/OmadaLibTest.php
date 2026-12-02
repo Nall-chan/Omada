@@ -15,6 +15,68 @@ require_once __DIR__ . '/../libs/OmadaLib.php';
  */
 class OmadaLibTest extends TestCase
 {
+    public function testDiscovery(): void
+    {
+        $Key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $Public = openssl_pkey_get_details($Key)['key'];
+        // Anfrage: 4 Byte Länge + JSON wie die Omada-App
+        $Request = Omada\Discovery\Discovery::Request($Public);
+        $Json = substr($Request, 4);
+        $this->assertSame(strlen($Json), unpack('N', substr($Request, 0, 4))[1]);
+        $Data = json_decode($Json, true);
+        $this->assertSame(2, $Data['request_type']);
+        $this->assertSame($Public, $Data['params'][0]['key']);
+        // Antwort wie vom Controller: RSA-OAEP(AES-Schlüssel + IV), AES-128-CBC(JSON)
+        $Secret = random_bytes(32);
+        $Payload = json_encode(['id' => 'abc123', 'ip' => '192.168.1.2', 'httpsPort' => 8043, 'name' => 'Omada Controller', 'version' => '6.4.0.33']);
+        openssl_public_encrypt($Secret, $EncryptedKey, $Public, OPENSSL_PKCS1_OAEP_PADDING);
+        $Load = openssl_encrypt($Payload, 'aes-128-cbc', substr($Secret, 0, 16), OPENSSL_RAW_DATA, substr($Secret, 16, 16));
+        $Answer = json_encode(['version' => 1, 'key' => base64_encode($EncryptedKey), 'load' => base64_encode($Load)]);
+        $Controller = Omada\Discovery\Discovery::ParseResponse(pack('N', strlen($Answer)) . $Answer, $Key);
+        $this->assertSame('abc123', $Controller['id']);
+        $this->assertSame('https://192.168.1.2:8043', Omada\Discovery\Discovery::HostUrl($Controller));
+        // Ungültige Antworten
+        $this->assertNull(Omada\Discovery\Discovery::ParseResponse('', $Key));
+        $this->assertNull(Omada\Discovery\Discovery::ParseResponse(pack('N', 2) . '{}', $Key));
+        // Broadcast-Adressen je Schnittstelle
+        $this->assertSame(['255.255.255.255', '192.168.201.255', '10.0.255.255'], Omada\Discovery\Discovery::BroadcastAddresses([
+            'eth0' => ['unicast' => [['address' => '192.168.201.10', 'netmask' => '255.255.255.0'], ['address' => 'fe80::1', 'netmask' => 'ffff::']]],
+            'eth1' => ['unicast' => [['address' => '10.0.0.5', 'netmask' => '255.255.0.0']]],
+            'lo'   => ['unicast' => [['address' => '127.0.0.1', 'netmask' => '255.0.0.0']]]
+        ]));
+    }
+
+    public function testAnonymize(): void
+    {
+        $Data = [
+            'mac'      => 'A8-29-48-96-C3-1D',
+            'uplink'   => ['mac' => 'a8:29:48:96:c3:1d', 'text' => 'client 98-E0-D9-00-00-01 on [ap:A8-29-48-96-C3-1D]'],
+            'ip'       => '192.168.201.4',
+            'publicIp' => '8.8.4.4',
+            'ipv6'     => '2a02:810d:1234::1',
+            'sn'       => 'Y21C123456789',
+            'psk'      => 'geheim',
+            'version'  => '1.0.5 Build 20260325',
+            'speed'    => 1000
+        ];
+        $Map = [];
+        $Result = Omada\Api\Protocol::Anonymize($Data, $Map);
+        // MAC einheitlich ersetzt, auch in anderer Schreibweise und im Text
+        $this->assertMatchesRegularExpression('/^02-00-00-00-00-[0-9A-F]{2}$/', $Result['mac']);
+        $this->assertSame($Result['mac'], $Result['uplink']['mac']);
+        $this->assertStringContainsString('[ap:' . $Result['mac'] . ']', $Result['uplink']['text']);
+        $this->assertStringNotContainsString('98-E0-D9', $Result['uplink']['text']);
+        // LAN-Adresse bleibt, öffentliche Adressen werden ersetzt
+        $this->assertSame('192.168.201.4', $Result['ip']);
+        $this->assertStringStartsWith('203.0.113.', $Result['publicIp']);
+        $this->assertStringStartsWith('2001:db8::', $Result['ipv6']);
+        $this->assertSame('***', $Result['sn']);
+        $this->assertSame('***', $Result['psk']);
+        $this->assertSame('1.0.5 Build 20260325', $Result['version']);
+        $this->assertSame(1000, $Result['speed']);
+        $this->assertStringNotContainsString('A8-29-48', json_encode($Result));
+    }
+
     public function testEffectiveStatusUsesDetailStatus(): void
     {
         // Live: EAP-Neustart meldet status 1 mit detailStatus 13.
@@ -98,27 +160,6 @@ class OmadaLibTest extends TestCase
         $this->assertStringNotContainsString('AT-1234567890', json_encode($Masked));
     }
 
-    public function testEnableWebhookNotificationsChangesOnlySelectedKeys(): void
-    {
-        // Auszug aus GET site/log-notification (Live-Mitschnitt)
-        $Current = [
-            ['key' => 'DEV_CONN', 'shortMsg' => 'Device Connected', 'enable' => true, 'email' => false, 'webhook' => false],
-            ['key' => 'DEV_DISCONN', 'shortMsg' => 'Device Disconnected', 'enable' => true, 'email' => true, 'webhook' => false],
-            ['key' => 'AP_C_OK', 'shortMsg' => 'Client Online (Wireless)', 'enable' => false, 'email' => false, 'webhook' => false],
-            ['key' => 'OSG_DHCP_LEASE_POOL_EXHAUSTED', 'enable' => true, 'email' => true, 'webhook' => true],
-            ['key' => 'L_C_CONN', 'enable' => true, 'email' => false, 'webhook' => true]
-        ];
-        $Changed = Omada\Api\Protocol::EnableWebhookNotifications($Current, ['DEV_CONN', 'DEV_DISCONN', 'AP_C_OK', 'L_C_CONN', 'UNKNOWN']);
-        // Vollständige Liste, shortMsg entfernt, nicht ausgewählte Einträge unverändert.
-        $this->assertSame([
-            ['key' => 'DEV_CONN', 'enable' => true, 'email' => false, 'webhook' => true],
-            ['key' => 'DEV_DISCONN', 'enable' => true, 'email' => true, 'webhook' => true],
-            ['key' => 'AP_C_OK', 'enable' => true, 'email' => false, 'webhook' => true],
-            ['key' => 'OSG_DHCP_LEASE_POOL_EXHAUSTED', 'enable' => true, 'email' => true, 'webhook' => true],
-            ['key' => 'L_C_CONN', 'enable' => true, 'email' => false, 'webhook' => true]
-        ], $Changed);
-    }
-
     public function testParseSyslogControllerClientEvents(): void
     {
         // Live-Mitschnitte Controller 6.4.0.33 (MAC/IP gekürzt verändert)
@@ -136,7 +177,7 @@ class OmadaLibTest extends TestCase
             Omada\Api\Protocol::ParseClientEvent($Offline['Message'])
         );
 
-        // Kabelgebundener Client (Text aus dem Webhook-Zustellprotokoll)
+        // Kabelgebundener Client (Text aus dem Zustellprotokoll des Controllers)
         $this->assertSame(
             ['Client' => 'EA-50-69-20-20-81', 'Online' => false, 'Device' => 'A8-29-48-96-C3-1D'],
             Omada\Api\Protocol::ParseClientEvent('[client:EA-50-69-20-20-81] went offline from network "Default" on [switch:A8-29-48-96-C3-1D](connected time:29h0m connected, traffic: 0Bytes).')

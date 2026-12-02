@@ -40,6 +40,7 @@ namespace Omada
         public const DeviceAP = '{B2DEEBE5-6C9A-0670-D140-FCE85057B1C2}';
         public const DeviceSwitch = '{DCC8CDD7-7DB3-4901-A220-887CD79A33C4}';
         public const DeviceSwitchEs = '{2E8E4A0D-8A60-4D85-8C92-1F34A611BFEC}';
+        public const DeviceGateway = '{E0E191D9-4950-4579-AFA9-2F650830A7A4}';
         public const DeviceClients = '{22C955CC-6574-4837-9689-875E2DC0DB8E}';
         public const DeviceSite = '{4A7755CB-D758-0FBB-D8BE-98842C9F03F8}';
         public const SendToChild = '{1454367C-E0FB-EB0C-40C3-58E56BE65449}';
@@ -182,6 +183,7 @@ namespace Omada\Api
             -1600  => 'Unsupported request path or API version.',
             -33004 => 'The site is busy, please try again later.',
             -39050 => 'This device does not exist.',
+            -39501 => 'This gateway does not exist.',
             -39701 => 'Port does not exist.',
             -39737 => 'The port profile override must be enabled first.',
             -39747 => 'This switch does not support PoE.',
@@ -198,11 +200,6 @@ namespace Omada\Api
             -44114 => 'The refresh token has expired.',
             -44116 => 'Open API authorization failed, please check the parameters.',
             -44118 => 'This interface only supports the authorization code mode.',
-            -44200 => 'The number of webhooks has reached the limit.',
-            -44201 => 'This webhook name already exists.',
-            -44202 => 'This webhook entry does not exist.',
-            -44203 => 'The webhook URL list must contain 1 to 3 different URLs.',
-            -44210 => 'The controller does not accept this webhook address.',
             -44211 => 'The API key is invalid.',
             -44212 => 'The API key has expired.'
         ];
@@ -239,6 +236,15 @@ namespace Omada\Api
             'accesstoken', 'refreshtoken', 'access_token', 'refresh_token',
             'client_secret', 'clientsecret', 'apikey', 'api_key',
             'password', 'shardedsecret', 'shardsecret', 'secret', 'authorization'
+        ];
+
+        /**
+         * Zusätzlich in Testdaten entfernte Schlüssel (Seriennummern, WLAN-Schlüssel, Zugangsdaten der WAN-Verbindung).
+         *
+         * @var string[]
+         */
+        public const AnonymizeKeys = [
+            'sn', 'serialnumber', 'devicesn', 'hwid', 'fwid', 'psk', 'pskkey', 'wpakey', 'username', 'pppoeusername', 'pppoepassword', 'imei', 'imsi', 'iccid'
         ];
 
         /**
@@ -289,6 +295,60 @@ namespace Omada\Api
         }
 
         /**
+         * Anonymisiert Rohdaten für Testdaten von Nutzern.
+         * - Werte sensibler Schlüssel (SensitiveKeys, AnonymizeKeys) werden entfernt.
+         * - MAC-Adressen werden einheitlich durch Platzhalter 02-00-00-00-00-NN ersetzt (Bezüge bleiben erhalten).
+         * - Öffentliche IPv4-Adressen werden durch 203.0.113.N, globale IPv6-Adressen durch 2001:db8::N ersetzt.
+         *   Private Adressen (LAN) bleiben erhalten.
+         *
+         * @param array $Map Zuordnung Original => Ersatz (über mehrere Aufrufe gleich halten)
+         */
+        public static function Anonymize(mixed $Data, array &$Map = []): mixed
+        {
+            if (is_array($Data)) {
+                foreach ($Data as $Key => $Value) {
+                    if (is_string($Key) && (in_array(strtolower($Key), self::SensitiveKeys, true) || in_array(strtolower($Key), self::AnonymizeKeys, true))) {
+                        $Data[$Key] = '***';
+                    } else {
+                        $Data[$Key] = self::Anonymize($Value, $Map);
+                    }
+                }
+                return $Data;
+            }
+            if (!is_string($Data)) {
+                return $Data;
+            }
+            $Data = (string) preg_replace_callback('/\b[0-9A-Fa-f]{2}([-:])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}\b/', function (array $Match) use (&$Map): string
+            {
+                $Key = 'mac:' . strtoupper(str_replace(':', '-', $Match[0]));
+                if (!isset($Map[$Key])) {
+                    $Map[$Key] = sprintf('02-00-00-00-%02X-%02X', intdiv(count($Map), 256) % 256, count($Map) % 256);
+                }
+                return $Map[$Key];
+            }, $Data);
+            $Data = (string) preg_replace_callback('/\b(?:\d{1,3}\.){3}\d{1,3}\b/', function (array $Match) use (&$Map): string
+            {
+                $Ip = $Match[0];
+                if ((filter_var($Ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) || (filter_var($Ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false)) {
+                    return $Ip;
+                }
+                $Key = 'ip:' . $Ip;
+                if (!isset($Map[$Key])) {
+                    $Map[$Key] = '203.0.113.' . ((count($Map) % 254) + 1);
+                }
+                return $Map[$Key];
+            }, $Data);
+            if (str_contains($Data, ':') && (filter_var($Data, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false)) {
+                $Key = 'ip6:' . strtolower($Data);
+                if (!isset($Map[$Key])) {
+                    $Map[$Key] = '2001:db8::' . dechex(count($Map) + 1);
+                }
+                $Data = $Map[$Key];
+            }
+            return $Data;
+        }
+
+        /**
          * Ersetzt die Werte sensibler Schlüssel rekursiv durch einen Platzhalter mit Längenangabe.
          */
         public static function MaskSensitive(mixed $Data): mixed
@@ -304,30 +364,6 @@ namespace Omada\Api
                 }
             }
             return $Data;
-        }
-
-        /**
-         * Aktiviert für die Log-Keys aus $Keys Log und Webhook, alle übrigen Einträge bleiben unverändert.
-         * Der Controller erwartet beim PATCH die vollständige Liste (sonst -1001); das Anzeigefeld shortMsg entfällt.
-         *
-         * @param array    $Notifications Liste aus log-notification (key, shortMsg, enable, email, webhook)
-         * @param string[] $Keys
-         *
-         * @return array vollständige Liste (key, enable, email, webhook)
-         */
-        public static function EnableWebhookNotifications(array $Notifications, array $Keys): array
-        {
-            $Result = [];
-            foreach ($Notifications as $Entry) {
-                $Selected = in_array($Entry['key'] ?? '', $Keys, true);
-                $Result[] = [
-                    'key'     => (string) ($Entry['key'] ?? ''),
-                    'enable'  => $Selected || (bool) ($Entry['enable'] ?? false),
-                    'email'   => (bool) ($Entry['email'] ?? false),
-                    'webhook' => $Selected || (bool) ($Entry['webhook'] ?? false)
-                ];
-            }
-            return $Result;
         }
 
         /**
@@ -451,45 +487,6 @@ namespace Omada\IO
         public const ApiKey = 'ApiKey';
         public const VerifySSL = 'VerifySSL';
         public const Interval = 'Interval';
-        public const Webhook = 'Webhook';
-        public const WebhookHost = 'WebhookHost';
-        public const WebhookSecret = 'WebhookSecret';
-    }
-
-    /**
-     * Webhook des Controllers (Push).
-     */
-    class Webhook
-    {
-        /** Pfad unter /hook/, ergänzt um die Instanz-ID. */
-        public const HookPrefix = 'omada/';
-
-        /** Standard-Port des Symcon Webservers. */
-        public const DefaultPort = 3777;
-
-        /** Verzögerung des Abfragezyklus nach einem Webhook in ms (bündelt mehrere Ereignisse). */
-        public const PollDelay = 2000;
-
-        /**
-         * Öffentliche Platzhalter-Adresse für das Anlegen.
-         * Der Controller (6.4.0.33) lehnt beim Anlegen jede Adresse aus dem LAN ab (-44210, „localhost“),
-         * beim Ändern (PATCH) aber nicht. Daher anlegen mit Platzhalter und sofort ändern.
-         * Vom Nutzer live ermittelt: http://1.1.1.1 wird akzeptiert.
-         */
-        public const PlaceholderUrl = 'http://1.1.1.1';
-
-        /** Fehlercode, mit dem der Controller LAN-Adressen ablehnt. */
-        public const LanAddressRejected = -44210;
-
-        /** Feld des Secrets in der Nachricht des Controllers (Schreibweise laut Doku). */
-        public const SecretField = 'shardSecret';
-
-        /**
-         * Log-Keys, für die der Webhook beim Einrichten aktiviert wird.
-         * Alarme (alertNotifications) und Ereignisse (eventNotifications) je Site.
-         */
-        public const AlertKeys = ['DEV_DISCONN', 'AP_ISOLATE', 'OSG_WAN_DOWN', 'OSW_DET_LOOP', 'OSW_PB', 'POE_POWER_OVERLOAD'];
-        public const EventKeys = ['DEV_CONN', 'DEV_RECONN', 'DEV_DISCONN', 'AP_ISOLATE', 'OSG_BK_WAN_UP', 'L_C_CONN', 'L_C_DISCONN', 'AP_C_OK', 'W_C_DISCONN'];
     }
 
     /**
@@ -508,6 +505,9 @@ namespace Omada\IO
     {
         /** Vorgeschlagener UDP-Port (514 erfordert unter Linux Root-Rechte). */
         public const DefaultPort = 5514;
+
+        /** Verzögerung des Abfragezyklus nach einem Ereignis in ms (bündelt mehrere Ereignisse). */
+        public const PollDelay = 2000;
     }
 
     class Attribute
@@ -516,8 +516,6 @@ namespace Omada\IO
         public const AccessToken = 'accessToken';
         public const RefreshToken = 'refreshToken';
         public const TokenExpires = 'TokenExpires';
-        public const WebhookSecret = 'WebhookSecret';
-        public const WebhookId = 'WebhookId';
     }
 
     class Timer
@@ -833,6 +831,103 @@ namespace Omada\Clients
                 }
             }
             return $Values;
+        }
+    }
+}
+
+namespace Omada\Discovery
+{
+    /**
+     * Suche nach Omada Controllern (Protokoll der Omada-App, live ermittelt 2026-12-02 mit Controller 6.4.0.33).
+     *
+     * Anfrage: Broadcast an UDP-Port 27001, 4 Byte Länge (big-endian) + JSON mit öffentlichem RSA-Schlüssel des Absenders.
+     * Antwort: Unicast, 4 Byte Länge + JSON {version, key, load}; key = RSA-OAEP-verschlüsselt (32 Byte:
+     * AES-128-Schlüssel + IV), load = AES-128-CBC-verschlüsseltes JSON mit id (Omada-ID), ip, httpsPort, name, version, …
+     */
+    class Discovery
+    {
+        public const Port = 27001;
+
+        /** API-Version, die die Omada-App (2026) meldet. */
+        public const ApiProtocol = '1.14.0';
+
+        /** Wartezeit auf Antworten in Sekunden. */
+        public const Timeout = 2;
+
+        /**
+         * Suchanfrage mit dem öffentlichen Schlüssel (PEM) des Absenders.
+         */
+        public static function Request(string $PublicKey): string
+        {
+            $Json = (string) json_encode([
+                'params'       => [[
+                    'apiProtocol'                    => self::ApiProtocol,
+                    'key'                            => $PublicKey,
+                    'supportControllerManagedBridge' => 0,
+                    'supportGateway'                 => 0,
+                    'version'                        => 1
+                ]],
+                'request_type' => 2
+            ], JSON_UNESCAPED_SLASHES);
+            return pack('N', strlen($Json)) . $Json;
+        }
+
+        /**
+         * Entschlüsselt die Antwort eines Controllers.
+         *
+         * @return array|null Daten des Controllers (id, ip, httpsPort, name, version, …), null wenn ungültig
+         */
+        public static function ParseResponse(string $Buffer, \OpenSSLAsymmetricKey $PrivateKey): ?array
+        {
+            if (strlen($Buffer) < 5) {
+                return null;
+            }
+            $Data = json_decode(substr($Buffer, 4), true);
+            if (!is_array($Data) || !is_string($Data['key'] ?? null) || !is_string($Data['load'] ?? null)) {
+                return null;
+            }
+            $EncryptedKey = base64_decode($Data['key'], true);
+            $Load = base64_decode($Data['load'], true);
+            if (($EncryptedKey === false) || ($Load === false) || !openssl_private_decrypt($EncryptedKey, $Secret, $PrivateKey, OPENSSL_PKCS1_OAEP_PADDING)) {
+                return null;
+            }
+            if (strlen($Secret) !== 32) {
+                return null;
+            }
+            $Plain = openssl_decrypt($Load, 'aes-128-cbc', substr($Secret, 0, 16), OPENSSL_RAW_DATA, substr($Secret, 16, 16));
+            $Result = ($Plain === false) ? null : json_decode($Plain, true);
+            return (is_array($Result) && is_string($Result['id'] ?? null) && is_string($Result['ip'] ?? null)) ? $Result : null;
+        }
+
+        /**
+         * Adresse für die Omada IO (https://ip:port).
+         */
+        public static function HostUrl(array $Controller): string
+        {
+            return 'https://' . $Controller['ip'] . ':' . (int) ($Controller['httpsPort'] ?? 8043);
+        }
+
+        /**
+         * Broadcast-Adressen der IPv4-Schnittstellen (zusätzlich zu 255.255.255.255, den Windows nur auf einer Schnittstelle sendet).
+         *
+         * @param array $Interfaces Ergebnis von net_get_interfaces()
+         *
+         * @return string[]
+         */
+        public static function BroadcastAddresses(array $Interfaces): array
+        {
+            $List = ['255.255.255.255'];
+            foreach ($Interfaces as $Interface) {
+                foreach ($Interface['unicast'] ?? [] as $Address) {
+                    $Ip = $Address['address'] ?? '';
+                    $Mask = $Address['netmask'] ?? '';
+                    if ((filter_var($Ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) || (filter_var($Mask, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) || str_starts_with($Ip, '127.')) {
+                        continue;
+                    }
+                    $List[] = long2ip(ip2long($Ip) | (~ip2long($Mask) & 0xFFFFFFFF));
+                }
+            }
+            return array_values(array_unique($List));
         }
     }
 }

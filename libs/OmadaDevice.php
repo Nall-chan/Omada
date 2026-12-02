@@ -20,7 +20,7 @@ namespace Omada
     use Omada\Device\Variables;
 
     /**
-     * Basisklasse der Omada Geräte-Instanzen (Access Point, Switch, Agile Series Switch).
+     * Basisklasse der Omada Geräte-Instanzen (Access Point, Switch, Agile Series Switch, Gateway).
      *
      * Die Werte kommen aus dem zentralen Polling der Omada IO (Geräte- und Client-Liste der Site),
      * die Instanz fragt selbst nicht zyklisch ab.
@@ -102,7 +102,7 @@ namespace Omada
                     break;
                 case Flow::TypeClients:
                     if ($this->GetStatus() === IS_ACTIVE) {
-                        $this->WriteValues(DeviceData::ClientValues($List, $this->Mac(), $this->Bands));
+                        $this->WriteValues($this->ClientCountValues($List));
                         $this->ClientsUpdated($List);
                     }
                     break;
@@ -127,6 +127,34 @@ namespace Omada
                     return;
             }
             echo $this->Translate('Invalid Ident') . PHP_EOL;
+        }
+
+        /**
+         * Sammelt die Rohdaten des Geräts aus allen ausgewerteten Endpunkten, anonymisiert (für Testdaten von Nutzern).
+         * Fehler einzelner Endpunkte werden mit aufgenommen und brechen nicht ab.
+         * Rückgabe als Data-URL: Der Formular-Button gibt sie per echo aus, die Konsole bietet sie zum Download an.
+         *
+         * @return string|false Data-URL (application/json, Base64), false wenn Site oder MAC fehlen
+         */
+        public function CollectTestData(): string|false
+        {
+            if (!$this->CheckConfiguration()) {
+                return false;
+            }
+            $Data = ['module' => static::class, 'created' => date('c')];
+            $Devices = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . 'devices?page=1&pageSize=1000');
+            if (array_key_exists(Flow::Error, $Devices)) {
+                $Data['device'] = ['error' => $Devices[Flow::Error]];
+            } else {
+                $Own = array_filter($Devices[Flow::Result]['data'] ?? [], fn ($Device) => strtoupper((string) ($Device['mac'] ?? '')) === $this->Mac());
+                $Data['device'] = array_values($Own)[0] ?? null;
+            }
+            foreach ($this->TestDataRequests() as $Label => [$Path, $ApiVersion]) {
+                $Response = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . sprintf($Path, $this->Mac()), null, $ApiVersion);
+                $Data[$Label] = array_key_exists(Flow::Error, $Response) ? ['error' => $Response[Flow::Error]] : ($Response[Flow::Result] ?? null);
+            }
+            $Map = [];
+            return 'data:application/json;base64,' . base64_encode((string) json_encode(\Omada\Api\Protocol::Anonymize($Data, $Map), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         }
 
         /**
@@ -170,12 +198,15 @@ namespace Omada
             if (!$this->CheckConfiguration()) {
                 return false;
             }
-            $Result = $this->RequestToIO(HTTP::GET, $this->SitePath() . sprintf($this->GeneralConfigPath(), $this->Mac()));
-            if (!is_array($Result)) {
-                return false;
+            // Geräte ohne allgemeine Konfiguration (Gateway): keine LED.
+            if ($this->GeneralConfigPath() !== '') {
+                $Result = $this->RequestToIO(HTTP::GET, $this->SitePath() . sprintf($this->GeneralConfigPath(), $this->Mac()));
+                if (!is_array($Result)) {
+                    return false;
+                }
+                $this->WriteValues(DeviceData::LedValues($Result));
             }
             $this->ConfigLoaded = true;
-            $this->WriteValues(DeviceData::LedValues($Result));
             $Success = $this->ConfigUpdated();
             $this->RefreshTile();
             return $Success;
@@ -189,6 +220,10 @@ namespace Omada
         public function SetLed(int $Mode): bool
         {
             if (!$this->CheckConfiguration()) {
+                return false;
+            }
+            if ($this->GeneralConfigPath() === '') {
+                echo $this->Translate('This device has no LED setting.') . PHP_EOL;
                 return false;
             }
             if (!in_array($Mode, DeviceConfig::LedModes, true)) {
@@ -245,7 +280,23 @@ namespace Omada
         }
 
         /**
-         * Pfad der allgemeinen Konfiguration (relativ zu sites/{siteId}/, %s = MAC).
+         * Endpunkte für die Testdaten: Bezeichnung => [Pfad relativ zu sites/{siteId}/ (%s = MAC), api-version].
+         */
+        protected function TestDataRequests(): array
+        {
+            return $this->GeneralConfigPath() !== '' ? ['generalConfig' => [$this->GeneralConfigPath(), '']] : [];
+        }
+
+        /**
+         * Zähler der verbundenen Clients aus der Client-Liste der Site.
+         */
+        protected function ClientCountValues(array $Clients): array
+        {
+            return DeviceData::ClientValues($Clients, $this->Mac(), is_array($this->Bands) ? $this->Bands : []);
+        }
+
+        /**
+         * Pfad der allgemeinen Konfiguration (relativ zu sites/{siteId}/, %s = MAC), leer = keine.
          */
         protected function GeneralConfigPath(): string
         {
@@ -551,6 +602,14 @@ namespace Omada
          * Pfad der Port-Konfiguration (mit %s für die MAC).
          */
         abstract protected function InfoPath(): string;
+
+        /**
+         * Testdaten zusätzlich mit der Port-Konfiguration.
+         */
+        protected function TestDataRequests(): array
+        {
+            return array_merge(parent::TestDataRequests(), ['switch' => [$this->InfoPath(), '']]);
+        }
 
         /**
          * Empfangs- und Senderate je Port als Variablen (Eigenschaft).

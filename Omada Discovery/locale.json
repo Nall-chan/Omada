@@ -1,14 +1,19 @@
 {
     "translations": {
         "de": {
-            "IP Address": "IP Adresse",
-            "Servername": "Servername",
+            "Omada Discovery": "Omada Discovery",
+            "IP Address": "IP-Adresse",
             "Version": "Version",
             "Name": "Name",
-            "Background discovery of Omada Controller": "Hintergrundsuche nach Omada Controller",
             "No Omada Controller was found!": "Es wurde kein Omada Controller gefunden!",
             "This can be due to the network environment,\r\nsince Symcon is operated behind a NAT.": "Dies kann an der Netzwerkumgebung liegen,\r\nda Symcon hinter einem NAT betrieben wird.",
-            "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:"
+            "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:",
+            "Model": "Modell",
+            "Omada ID": "Omada-ID",
+            "Omada IO (%s)": "Omada IO (%s)",
+            "Not found": "Nicht gefunden",
+            "Symcon could not create a key for the search (OpenSSL).": "Symcon konnte keinen Schlüssel für die Suche erzeugen (OpenSSL).",
+            "The controller answers broadcasts on UDP port 27001 only in its own network segment.": "Der Controller beantwortet Broadcasts auf UDP-Port 27001 nur im eigenen Netzsegment."
         }
     }
 }

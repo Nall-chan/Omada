@@ -20,7 +20,6 @@ use Omada\IO\Locks;
 use Omada\IO\Property;
 use Omada\IO\Syslog;
 use Omada\IO\Timer;
-use Omada\IO\Webhook;
 
 /**
  * IO-Instanz: Anmeldung am Omada Controller (Open API), Weiterleitung der Anfragen
@@ -31,9 +30,9 @@ use Omada\IO\Webhook;
  * @method void unlock(string $ident)
  *
  * @property string $Host              Adresse des Controllers, leer wenn Instanz nicht aktiv
- * @property string $OmadaId           verwendete Omada-ID (Eigenschaft oder automatisch ermittelt)
+ * @property string $OmadaId           verwendete Omada-ID (aus der Eigenschaft, mit /api/info abgeglichen)
  * @property string $ControllerVersion Version des Controllers laut /api/info
- * @property array  $SiteMap           Name => siteId aus dem letzten Abfragezyklus (Zuordnung der Webhooks)
+ * @property array  $SiteMap           Name => siteId aus dem letzten Abfragezyklus (Zuordnung der Syslog-Meldungen)
  * @property string $ControllerIP      IP-Adresse des Controllers (Absenderprüfung Syslog)
  *
  * @author        Michael Tröger <nall4chan@gmail.com>
@@ -84,17 +83,10 @@ class OmadaIO extends IPSModuleStrict
         $this->RegisterPropertyString(Property::ApiKey, '');
         $this->RegisterPropertyBoolean(Property::VerifySSL, false);
         $this->RegisterPropertyInteger(Property::Interval, 30);
-        $this->RegisterPropertyBoolean(Property::Webhook, false);
-        $this->RegisterPropertyString(Property::WebhookHost, '');
-        $this->RegisterPropertyString(Property::WebhookSecret, '');
         $this->RegisterAttributeString(Attribute::AccessToken, '');
         $this->RegisterAttributeString(Attribute::RefreshToken, '');
         $this->RegisterAttributeInteger(Attribute::TokenExpires, 0);
-        $this->RegisterAttributeString(Attribute::WebhookSecret, '');
-        $this->RegisterAttributeString(Attribute::WebhookId, '');
         $this->RegisterTimer(Timer::Poll, 0, 'IPS_RequestAction($_IPS["TARGET"], "' . Timer::Poll . '", true);');
-        // Hook ist flüchtig und wird bei jedem Start neu registriert; ohne aktivierten Webhook antwortet er mit 404.
-        $this->RegisterHook(Webhook::HookPrefix . $this->InstanceID);
         $this->Host = '';
         $this->OmadaId = '';
         $this->ControllerVersion = '';
@@ -116,9 +108,6 @@ class OmadaIO extends IPSModuleStrict
         $this->ControllerIP = '';
         $this->SetTimerInterval(Timer::Poll, 0);
         $this->ClearToken();
-        if ($this->ReadAttributeString(Attribute::WebhookSecret) === '') {
-            $this->WriteAttributeString(Attribute::WebhookSecret, bin2hex(random_bytes(16)));
-        }
 
         if (!$this->ReadPropertyBoolean(Property::Open)) {
             $this->SetSummary('');
@@ -158,13 +147,6 @@ class OmadaIO extends IPSModuleStrict
                     $Action['items'][1]['caption'] = $Port > 0
                         ? sprintf($this->Translate('Syslog target: %s port %d'), $this->LocalAddress(), $Port)
                         : $this->Translate('Syslog needs an open UDP socket as parent.');
-                    break;
-                case 'WebhookPanel':
-                    $Action['visible'] = $this->ReadPropertyBoolean(Property::Webhook);
-                    $Action['items'][0]['caption'] = sprintf($this->Translate('Webhook address: %s'), $this->WebhookUrl());
-                    $Action['items'][1]['caption'] = $this->ReadAttributeString(Attribute::WebhookId) !== ''
-                        ? $this->Translate('Webhook is set up on the controller.')
-                        : $this->Translate('Webhook is not set up on the controller yet.');
                     break;
             }
         }
@@ -212,168 +194,6 @@ class OmadaIO extends IPSModuleStrict
                 return;
         }
         echo $this->Translate('Invalid Ident') . PHP_EOL;
-    }
-
-    /**
-     * TEMPORÄR (nur für Live-Tests der API, vor Veröffentlichung entfernen).
-     * Führt eine lesende GET-Anfrage relativ zu /openapi/v1/{omadacId}/ aus.
-     *
-     * @param string $Path       Pfad ohne führenden Slash, inkl. Query (z.B. 'sites?page=1&pageSize=10')
-     * @param string $ApiVersion Wert für den Header 'api-version' (z.B. 'v2'), leer = ohne Header
-     */
-    public function RawGet(string $Path, string $ApiVersion): string|false
-    {
-        try {
-            return (string) json_encode($this->Request(HTTP::GET, $Path, null, $ApiVersion));
-        } catch (\Exception $e) {
-            echo $this->ErrorMessage($e) . PHP_EOL;
-            return false;
-        }
-    }
-
-    /**
-     * TEMPORÄR (nur für Live-Tests der API, vor Veröffentlichung entfernen).
-     * Beliebige Anfrage relativ zu /openapi/v1/{omadacId}/.
-     *
-     * @param string $Method     GET, POST, PUT, PATCH oder DELETE
-     * @param string $Path       Pfad inkl. Query
-     * @param string $ApiVersion Header 'api-version', leer = ohne
-     * @param string $Body       JSON-Body, leer = ohne
-     */
-    public function RawRequest(string $Method, string $Path, string $ApiVersion, string $Body): string|false
-    {
-        try {
-            $Data = $Body === '' ? null : json_decode($Body, true);
-            return (string) json_encode($this->Request(strtoupper($Method), $Path, $Data, $ApiVersion));
-        } catch (\Exception $e) {
-            echo $this->ErrorMessage($e) . PHP_EOL;
-            return false;
-        }
-    }
-
-    /**
-     * Richtet den Webhook am Controller ein (oder aktualisiert ihn) und aktiviert ihn für alle Sites.
-     * Für die Log-Keys aus \Omada\IO\Webhook werden Log und Webhook aktiviert, E-Mail-Einstellungen bleiben.
-     * Abschließend sendet der Controller eine Testnachricht.
-     *
-     * @return string|false Ergebnistext für das Formular, false bei Fehler
-     */
-    public function SetupWebhook(): string|false
-    {
-        if (!$this->ReadPropertyBoolean(Property::Webhook)) {
-            echo $this->Translate('Enable the webhook and apply the changes first.') . PHP_EOL;
-            return false;
-        }
-        try {
-            $Url = $this->WebhookUrl();
-            $Config = [
-                'urlList'       => [$Url],
-                'retryPolicy'   => 1,
-                'shardedSecret' => $this->WebhookSecret(),
-                'template'      => 0
-            ];
-            $WebhookId = $this->FindWebhookId($Url);
-            if ($WebhookId === '') {
-                // Anlegen mit öffentlichem Platzhalter, da der Controller beim Anlegen keine LAN-Adressen akzeptiert.
-                $this->Request(HTTP::POST, 'webhook/settings', array_merge($Config, [
-                    'name'    => 'Symcon-' . $this->InstanceID,
-                    'urlList' => [Webhook::PlaceholderUrl]
-                ]));
-                // Die Antwort enthält keine ID, daher erneut suchen.
-                $WebhookId = $this->FindWebhookId(Webhook::PlaceholderUrl);
-                if ($WebhookId === '') {
-                    throw new ApiException('Webhook was created but could not be found.');
-                }
-                try {
-                    $this->Request(HTTP::PATCH, 'webhook/settings/' . $WebhookId, $Config);
-                } catch (\Exception $e) {
-                    // Platzhalter nicht stehen lassen.
-                    $this->Request(HTTP::DELETE, 'webhook/settings/' . $WebhookId);
-                    if ($e->getCode() === Webhook::LanAddressRejected) {
-                        throw new ApiException(sprintf($this->Translate('The controller does not accept LAN addresses via the API. Create the webhook in the controller (Global > Settings > Platform Integration > Webhooks, template Omada v1) with the address %s, enter its secret here and try again.'), $Url));
-                    }
-                    throw $e;
-                }
-            } else {
-                try {
-                    $this->Request(HTTP::PATCH, 'webhook/settings/' . $WebhookId, $Config);
-                } catch (ApiException $e) {
-                    // Im Controller angelegter Webhook mit LAN-Adresse: unverändert übernehmen, Secret kommt aus der Eigenschaft.
-                    if ($e->getCode() !== Webhook::LanAddressRejected) {
-                        throw $e;
-                    }
-                    if ($this->ReadPropertyString(Property::WebhookSecret) === '') {
-                        throw new ApiException($this->Translate('The webhook exists on the controller but cannot be changed via the API. Enter its secret here, apply the changes and try again.'));
-                    }
-                    $this->SendDebug('Webhook', 'adopted without change: ' . $WebhookId, 0);
-                }
-            }
-            $this->WriteAttributeString(Attribute::WebhookId, $WebhookId);
-
-            $Sites = $this->RequestAllPages('sites');
-            foreach ($Sites as $Site) {
-                $Path = 'sites/' . $Site['siteId'] . '/site/log-notification';
-                $Current = $this->Request(HTTP::GET, $Path, null, 'v2');
-                // Vollständige Einstellung zurücksenden, nur Webhook und ausgewählte Keys geändert.
-                $this->Request(HTTP::PATCH, $Path, [
-                    'webhookConfig'      => ['webhookEnable' => true, 'webhookId' => $WebhookId],
-                    'alertNotifications' => Protocol::EnableWebhookNotifications($Current['alertNotifications'] ?? [], Webhook::AlertKeys),
-                    'eventNotifications' => Protocol::EnableWebhookNotifications($Current['eventNotifications'] ?? [], Webhook::EventKeys),
-                    'alertEmailSetting'  => $Current['alertEmailSetting'] ?? new \stdClass(),
-                    'eventEmailSetting'  => $Current['eventEmailSetting'] ?? new \stdClass()
-                ], 'v2');
-            }
-        } catch (\Exception $e) {
-            echo $this->ErrorMessage($e) . PHP_EOL;
-            return false;
-        }
-        $this->UpdateFormField('WebhookState', 'caption', $this->Translate('Webhook is set up on the controller.'));
-        $Message = sprintf($this->Translate('Webhook set up for %d site(s).'), count($Sites));
-        // Testnachricht: erwartet die Webhook-Daten im Body. Scheitert sie, bleibt die Einrichtung trotzdem gültig.
-        try {
-            $this->Request(HTTP::POST, 'webhook/settings/' . $WebhookId, [
-                'name'          => $this->FindWebhookName($WebhookId),
-                'shardedSecret' => $this->WebhookSecret(),
-                'urlList'       => [$Url],
-                'template'      => 0
-            ]);
-            $Message .= ' ' . $this->Translate('The controller has sent a test message.');
-        } catch (\Exception $e) {
-            $Message .= ' ' . sprintf($this->Translate('The test message failed: %s'), $this->ErrorMessage($e));
-        }
-        return $Message;
-    }
-
-    /**
-     * Deaktiviert den Webhook in allen Sites und löscht ihn am Controller.
-     *
-     * @return string|false Ergebnistext für das Formular, false bei Fehler
-     */
-    public function RemoveWebhook(): string|false
-    {
-        try {
-            $WebhookId = $this->ReadAttributeString(Attribute::WebhookId);
-            if ($WebhookId === '') {
-                $WebhookId = $this->FindWebhookId($this->WebhookUrl());
-            }
-            if ($WebhookId !== '') {
-                foreach ($this->RequestAllPages('sites') as $Site) {
-                    $Path = 'sites/' . $Site['siteId'] . '/site/log-notification';
-                    $Current = $this->Request(HTTP::GET, $Path, null, 'v2');
-                    // Nur abschalten, wenn die Site unseren Webhook nutzt.
-                    if (($Current['webhookConfig']['webhookId'] ?? '') === $WebhookId) {
-                        $this->Request(HTTP::PATCH, $Path, ['webhookConfig' => ['webhookEnable' => false, 'webhookId' => $WebhookId]], 'v2');
-                    }
-                }
-                $this->Request(HTTP::DELETE, 'webhook/settings/' . $WebhookId);
-            }
-        } catch (\Exception $e) {
-            echo $this->ErrorMessage($e) . PHP_EOL;
-            return false;
-        }
-        $this->WriteAttributeString(Attribute::WebhookId, '');
-        $this->UpdateFormField('WebhookState', 'caption', $this->Translate('Webhook is not set up on the controller yet.'));
-        return $this->Translate('Webhook removed from the controller.');
     }
 
     /**
@@ -474,35 +294,7 @@ class OmadaIO extends IPSModuleStrict
     }
 
     /**
-     * Interne Funktion des SDK.
-     * Nimmt die Webhook-Nachrichten des Controllers entgegen.
-     */
-    protected function ProcessHookData(): void
-    {
-        if (!$this->ReadPropertyBoolean(Property::Webhook) || ($this->Host === '')) {
-            http_response_code(404);
-            return;
-        }
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            http_response_code(405);
-            return;
-        }
-        $Payload = json_decode((string) file_get_contents('php://input'), true);
-        if (!is_array($Payload) || !hash_equals($this->WebhookSecret(), (string) ($Payload[Webhook::SecretField] ?? ''))) {
-            $this->SendDebug('Webhook rejected', 'from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'), 0);
-            http_response_code(403);
-            return;
-        }
-        http_response_code(200);
-        unset($Payload[Webhook::SecretField]);
-        $this->SendDebug('Webhook', json_encode($Payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0);
-        foreach ((array) ($Payload['text'] ?? []) as $Text) {
-            $this->HandleEvent($this->SiteMap[$Payload['Site'] ?? ''] ?? '', 'Webhook', (string) $Text);
-        }
-    }
-
-    /**
-     * Verarbeitet ein Ereignis aus Webhook oder Syslog: an die Kinder senden und Abfragezyklus anstoßen.
+     * Verarbeitet ein Ereignis aus dem Syslog: an die Kinder senden und Abfragezyklus anstoßen.
      * Online-/Offline-Meldungen von Clients werden zusätzlich strukturiert mitgegeben.
      */
     private function HandleEvent(string $SiteId, string $Source, string $Text): void
@@ -515,7 +307,7 @@ class OmadaIO extends IPSModuleStrict
         $this->SendDebug('Event ' . $Source, ($SiteId !== '' ? $SiteId : '-') . ': ' . $Text, 0);
         $this->SendToChildren($SiteId, Flow::TypeEvent, $Event);
         // Abfragezyklus kurz verzögert starten; weitere Ereignisse in dieser Zeit lösen keinen zusätzlichen Zyklus aus.
-        $this->SetTimerInterval(Timer::Poll, Webhook::PollDelay);
+        $this->SetTimerInterval(Timer::Poll, Syslog::PollDelay);
     }
 
     /**
@@ -528,28 +320,6 @@ class OmadaIO extends IPSModuleStrict
             return 0;
         }
         return (int) IPS_GetProperty($ParentId, 'BindPort');
-    }
-
-    /**
-     * Secret des Webhooks: aus der Eigenschaft (im Controller angelegter Webhook), sonst das automatisch erzeugte.
-     */
-    private function WebhookSecret(): string
-    {
-        $Secret = $this->ReadPropertyString(Property::WebhookSecret);
-        return $Secret !== '' ? $Secret : $this->ReadAttributeString(Attribute::WebhookSecret);
-    }
-
-    /**
-     * Adresse, unter der der Controller den Hook dieser Instanz erreicht.
-     * Ohne Eintrag: lokale IP auf dem Weg zum Controller und Standard-Port.
-     */
-    private function WebhookUrl(): string
-    {
-        $Base = rtrim(trim($this->ReadPropertyString(Property::WebhookHost)), '/');
-        if ($Base === '') {
-            $Base = 'http://' . $this->LocalAddress() . ':' . Webhook::DefaultPort;
-        }
-        return $Base . '/hook/' . Webhook::HookPrefix . $this->InstanceID;
     }
 
     /**
@@ -567,36 +337,6 @@ class OmadaIO extends IPSModuleStrict
             socket_close($Socket);
         }
         return $Address;
-    }
-
-    /**
-     * Sucht die ID eines am Controller eingerichteten Webhooks anhand der Adresse.
-     *
-     * @return string ID oder leer
-     */
-    private function FindWebhookId(string $Url): string
-    {
-        $List = $this->Request(HTTP::GET, 'webhook/settings');
-        foreach (is_array($List) ? $List : [] as $Entry) {
-            if (in_array($Url, $Entry['urlList'] ?? [], true)) {
-                return (string) ($Entry['webhookId'] ?? $Entry['id'] ?? '');
-            }
-        }
-        return '';
-    }
-
-    /**
-     * Liefert den Namen eines Webhooks am Controller.
-     */
-    private function FindWebhookName(string $WebhookId): string
-    {
-        $List = $this->Request(HTTP::GET, 'webhook/settings');
-        foreach (is_array($List) ? $List : [] as $Entry) {
-            if (($Entry['webhookId'] ?? $Entry['id'] ?? '') === $WebhookId) {
-                return (string) ($Entry['name'] ?? 'Symcon');
-            }
-        }
-        return 'Symcon-' . $this->InstanceID;
     }
 
     /**
@@ -625,7 +365,7 @@ class OmadaIO extends IPSModuleStrict
      */
     private function IsConfigComplete(string $Host): bool
     {
-        if (!preg_match('/^https?:\/\/.+/i', $Host)) {
+        if (!preg_match('/^https?:\/\/.+/i', $Host) || (trim($this->ReadPropertyString(Property::OmadaId)) === '')) {
             return false;
         }
         if ($this->ReadPropertyInteger(Property::AuthMode) === AuthMode::ApiKey) {
@@ -676,14 +416,11 @@ class OmadaIO extends IPSModuleStrict
     {
         $Info = Protocol::ParseResponse($this->Http(HTTP::GET, $this->Host . Protocol::InfoPath));
         $this->ControllerVersion = (string) ($Info['controllerVer'] ?? '');
-        $OmadaId = $this->ReadPropertyString(Property::OmadaId);
-        if ($OmadaId === '') {
-            $OmadaId = (string) ($Info['omadacId'] ?? '');
-        } elseif (($Info['omadacId'] ?? $OmadaId) !== $OmadaId) {
-            $this->SendDebug('Warning', 'Omada ID differs from controller: ' . $Info['omadacId'], 0);
-        }
-        if ($OmadaId === '') {
-            throw new ApiException('Omada ID could not be determined.');
+        // Pflichtangabe (eindeutige Zuordnung in der Discovery); muss zum Controller passen.
+        $OmadaId = trim($this->ReadPropertyString(Property::OmadaId));
+        if (strcasecmp((string) ($Info['omadacId'] ?? $OmadaId), $OmadaId) !== 0) {
+            $this->SendDebug('Omada ID', 'controller reports ' . $Info['omadacId'], 0);
+            throw new ApiException('The Omada ID does not match the controller. It is shown in the controller under Settings > Platform Integration > Open API; the Omada Discovery enters it automatically.');
         }
         $this->OmadaId = $OmadaId;
         $this->SendDebug('Controller', 'Version ' . $this->ControllerVersion . ', Omada ID ' . $OmadaId, 0);
@@ -987,7 +724,7 @@ class OmadaIO extends IPSModuleStrict
         if (($this->GetStatus() !== IS_ACTIVE) && !$this->Connect(true)) {
             return;
         }
-        // Reguläres Intervall wiederherstellen (ein Webhook verkürzt es einmalig).
+        // Reguläres Intervall wiederherstellen (ein Syslog-Ereignis verkürzt es einmalig).
         $this->SetTimerInterval(Timer::Poll, $this->ReadPropertyInteger(Property::Interval) * 1000);
         try {
             $Sites = $this->RequestAllPages('sites');

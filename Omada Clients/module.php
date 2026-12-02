@@ -18,7 +18,7 @@ use Omada\HTTP;
 /**
  * Clients einer Site des Omada Controllers.
  * Zählt die Online-Clients (gesamt, WLAN, LAN, Gäste) und meldet die Anwesenheit ausgewählter Clients.
- * Daten aus dem Polling der Omada IO; Syslog-/Webhook-Ereignisse „online“ wirken sofort.
+ * Daten aus dem Polling der Omada IO; Syslog-Ereignisse „online“ wirken sofort.
  * Clients sperren, entsperren und neu verbinden; Kachel mit Client-Liste und Anwesenheit.
  *
  * @author        Michael Tröger <nall4chan@gmail.com>
@@ -87,7 +87,7 @@ class OmadaClients extends IPSModuleStrict
 
     /**
      * Interne Funktion des SDK.
-     * Client-Liste der Site aus dem Polling der IO bzw. Ereignis aus Syslog/Webhook.
+     * Client-Liste der Site aus dem Polling der IO bzw. Ereignis aus dem Syslog.
      */
     public function ReceiveData(string $JSONString): string
     {

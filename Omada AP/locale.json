@@ -1,6 +1,7 @@
 {
     "translations": {
         "de": {
+            "Omada AP": "Omada AP",
             "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:",
             "Instance has no active parent.": "Instanz hat keine aktive übergeordnete Instanz.",
             "Invalid answer from IO.": "Ungültige Antwort von der IO.",
@@ -63,7 +64,20 @@
             "Guest": "Gast",
             "No data yet": "Noch keine Daten",
             "Port %d active": "Port %d aktiv",
-            "Close": "Schließen"
+            "Close": "Schließen",
+            "WAN %d link": "WAN %d Verbindung",
+            "WAN %d internet": "WAN %d Internet",
+            "WAN %d IP address": "WAN %d IP-Adresse",
+            "WAN %d download rate": "WAN %d Download",
+            "WAN %d upload rate": "WAN %d Upload",
+            "WAN %d latency": "WAN %d Latenz",
+            "WAN %d packet loss": "WAN %d Paketverlust",
+            "WAN %d provider": "WAN %d Anbieter",
+            "Public IP address": "Öffentliche IP-Adresse",
+            "Online": "Online",
+            "Offline": "Offline",
+            "This device has no LED setting.": "Dieses Gerät hat keine LED-Einstellung.",
+            "Collect test data": "Testdaten sammeln"
         }
     }
 }

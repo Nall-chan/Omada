@@ -42,6 +42,12 @@
             ]
         },
         {
+            "type": "Button",
+            "caption": "Collect test data",
+            "onClick": "echo OMADA_CollectTestData($id);",
+            "download": "Omada_AP_Debug.json"
+        },
+        {
             "type": "Label",
             "caption": "Donations in support of the author are accepted here:"
         },

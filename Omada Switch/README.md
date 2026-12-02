@@ -1,67 +1,263 @@
-# Omada Service
-Beschreibung des Moduls.
+[![SDK](https://img.shields.io/badge/Symcon-PHPModul-red.svg)](https://www.symcon.de/service/dokumentation/entwicklerbereich/sdk-tools/sdk-php/)
+[![Module Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.version&label=Modul%20Version&color=blue)](https://github.com/Nall-chan/Omada)
+[![Symcon Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.compatibility.version&suffix=%3E&label=Symcon%20Version&color=green)](https://www.symcon.de/de/service/dokumentation/installation/migrationen/v80-v81-q3-2025/)  
+[![License](https://img.shields.io/badge/License-Custom--NC--SA-green.svg)](#10-lizenz)
+[![Check Style](https://github.com/Nall-chan/Omada/workflows/Check%20Style/badge.svg)](https://github.com/Nall-chan/Omada/actions)
+[![Run Tests](https://github.com/Nall-chan/Omada/workflows/Run%20Tests/badge.svg)](https://github.com/Nall-chan/Omada/actions)  
+[![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](#2-spenden)
+[![Wunschliste](https://img.shields.io/badge/Wunschliste-Amazon-ff69fb.svg)](#2-spenden)
 
-### Inhaltsverzeichnis
+# Omada Switch <!-- omit in toc -->
 
-1. [Funktionsumfang](#1-funktionsumfang)
-2. [Voraussetzungen](#2-voraussetzungen)
-3. [Software-Installation](#3-software-installation)
-4. [Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
-5. [Statusvariablen und Profile](#5-statusvariablen-und-profile)
-6. [WebFront](#6-webfront)
-7. [PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+Instanz für einen Omada Switch, der von einem TP-Link Omada SDN Controller verwaltet wird.
 
-### 1. Funktionsumfang
+> [!IMPORTANT]
+> Dieses Modul ist für die normalen Omada Switches. Switches der Agile Series (ES) benötigen das Modul [Omada Agile Series Switch](../Omada%20Switch%20ES/). Wird ein Agile Series Switch mit diesem Modul angelegt, lehnt der Controller die Abfrage der Konfiguration und die Schaltbefehle der Ports mit dem Fehler `-39742` ab („Für Agile Series Switches muss die passende Instanz genutzt werden.“).
 
-*
+## Inhaltsverzeichnis <!-- omit in toc -->
 
-### 2. Voraussetzungen
+- [1. Funktionsumfang](#1-funktionsumfang)
+- [2. Voraussetzungen](#2-voraussetzungen)
+- [3. Software-Installation](#3-software-installation)
+- [4. Einrichten der Instanzen in Symcon](#4-einrichten-der-instanzen-in-symcon)
+- [5. Statusvariablen](#5-statusvariablen)
+- [6. Visualisierung](#6-visualisierung)
+  - [Kachel Visualisierung](#kachel-visualisierung)
+  - [WebFront Visualisierung](#webfront-visualisierung)
+- [7. PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+- [8. Aktionen](#8-aktionen)
+- [9. Anhang](#9-anhang)
+  - [1. Changelog](#1-changelog)
+  - [2. Spenden](#2-spenden)
+- [10. Lizenz](#10-lizenz)
 
-- IP-Symcon ab Version 7.1
+## 1. Funktionsumfang
 
-### 3. Software-Installation
+- Zustand, CPU- und Speicherauslastung, Startzeit, Firmware, IP-Adresse und Anzahl der verbundenen Clients des Switches.
+- PoE-Leistung des ganzen Switches und je Port.
+- Verbindungszustand (Link) je Port, optional Empfangs- und Senderate je Port.
+- Ports aktivieren und deaktivieren, PoE je Port ein- und ausschalten.
+- Schutz vor dem Abschalten des Ports, an dem der Omada Controller hängt, sowie frei wählbarer weiterer Ports (z. B. Uplink).
+- LED-Einstellung, Ortung (blinkende LED) und Neustart des Switches.
+- Eigene Kachel für die Kachel-Visualisierung mit Frontansicht der Ports.
 
-* Über den Module Store das 'Omada Service'-Modul installieren.
-* Alternativ über das Module Control folgende URL hinzufügen
+Die Instanz fragt den Controller nicht selbst zyklisch ab. Zustand, Auslastung, Ports und PoE-Werte kommen aus der regelmäßigen Abfrage der [Omada IO](../Omada%20IO/) (Geräte- und Client-Liste der Site, Intervall in der IO einstellbar). Zusätzlich liest die Instanz kurz nach der ersten Abfrage und danach alle 300 Sekunden die Konfiguration des Switches: LED-Einstellung, Portnamen, PoE-Modus und Portstatus (aktiv/deaktiviert) sowie aus der Topologie der Site den Port, an dem der Controller angeschlossen ist.
 
-### 4. Einrichten der Instanzen in IP-Symcon
+Statusvariablen werden erst angelegt, wenn der Controller den jeweiligen Wert liefert. Fehlt ein Wert, wird er nicht als 0 gewertet.
 
- Unter 'Instanz hinzufügen' kann das 'Omada Service'-Modul mithilfe des Schnellfilters gefunden werden.  
-	- Weitere Informationen zum Hinzufügen von Instanzen in der [Dokumentation der Instanzen](https://www.symcon.de/service/dokumentation/konzepte/instanzen/#Instanz_hinzufügen)
+Fehlt der Switch drei Abfragen in Folge in der Geräteliste des Controllers, wechselt die Instanz in den Status `201` („Gerät am Controller nicht gefunden“). Sobald der Switch wieder gemeldet wird, ist die Instanz wieder aktiv.
 
-__Konfigurationsseite__:
+> [!NOTE]
+> Alle Schaltfunktionen (Port aktivieren/deaktivieren, PoE, LED) wurden nur an einem Agile Series Switch live geprüft. Für die normalen Omada Switches nutzt das Modul laut Herstellerdokumentation dieselben Aufrufe, sie sind an diesen Switches aber **nicht live geprüft**.
 
-Name     | Beschreibung
--------- | ------------------
-         |
-         |
+## 2. Voraussetzungen
 
-### 5. Statusvariablen und Profile
+- Symcon ab Version 8.1
+- Eine eingerichtete und aktive [Omada IO](../Omada%20IO/)
+- Ein vom Omada Controller verwalteter (adoptierter) Omada Switch
 
-Die Statusvariablen/Kategorien werden automatisch angelegt. Das Löschen einzelner kann zu Fehlfunktionen führen.
+## 3. Software-Installation
 
-#### Statusvariablen
+Dieses Modul ist Bestandteil der Library [Omada Controller](../README.md). Über den Module Store ist die Library noch nicht verfügbar. Bis dahin kann sie im Module Control über die URL `https://github.com/Nall-chan/Omada` hinzugefügt werden.
 
-Name   | Typ     | Beschreibung
------- | ------- | ------------
-       |         |
-       |         |
+## 4. Einrichten der Instanzen in Symcon
 
-#### Profile
+> [!TIP]
+> Die Instanz sollte über den [Omada Konfigurator](../Omada%20Configurator/) angelegt werden. Er wählt anhand des Gerätetyps automatisch das passende Modul (Omada Switch oder Omada Agile Series Switch) und trägt Site-ID und MAC-Adresse ein.
 
-Name   | Typ
------- | -------
-       |
-       |
+Alternativ kann die Instanz unter `Instanz hinzufügen` über den Hersteller `TP-Link` oder den Schnellfilter `Omada Switch` gefunden werden. Als übergeordnete Instanz wird die Omada IO benötigt.
 
-### 6. WebFront
+- Weitere Informationen zum Hinzufügen von Instanzen in der [Dokumentation der Instanzen](https://www.symcon.de/service/dokumentation/konzepte/instanzen/#Instanz_hinzufügen)
 
-Die Funktionalität, die das Modul im WebFront bietet.
+**Konfigurationsseite:**
 
-### 7. PHP-Befehlsreferenz
+| Eigenschaft                                               | Name           | Typ     | Standardwert | Beschreibung                                                                                                      |
+| --------------------------------------------------------- | -------------- | ------- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Site-ID                                                   | SiteId         | string  |              | ID der Site im Omada Controller (trägt der Konfigurator ein)                                                      |
+| MAC-Adresse des Geräts                                    | MAC            | string  |              | MAC-Adresse des Switches, z. B. `AA-BB-CC-DD-EE-FF` (Trennzeichen `-` oder `:`)                                   |
+| Empfangs- und Senderate je Port als Variablen             | PortTraffic    | boolean | false        | Legt je Port zusätzlich Variablen für Empfangs- und Senderate an                                                  |
+| Geschützte Ports (nicht abschaltbar, z. B. Uplink: 8, 10) | ProtectedPorts | string  |              | Portnummern, die sich nicht deaktivieren lassen, getrennt durch Komma, Semikolon oder Leerzeichen (z. B. `8, 10`) |
 
-`boolean OMADA_BeispielFunktion(integer $InstanzID);`
-Erklärung der Funktion.
+Fehlen Site-ID oder MAC-Adresse, bleibt die Instanz inaktiv (Status `104`).
+
+Der Port, an dem der Omada Controller angeschlossen ist, wird automatisch aus der Topologie der Site erkannt und ist immer geschützt, auch ohne Eintrag unter „Geschützte Ports“. Geschützte Ports lassen sich nur aktivieren, nicht deaktivieren. Das Schalten von PoE ist an geschützten Ports weiterhin möglich.
+
+Wird „Empfangs- und Senderate je Port als Variablen“ wieder abgewählt, bleiben bereits angelegte Variablen erhalten, werden aber nicht mehr aktualisiert.
+
+Beispiel zum Setzen der Eigenschaften per Skript:
+
+```php
+IPS_SetProperty(12345, 'PortTraffic', true);
+IPS_SetProperty(12345, 'ProtectedPorts', '8, 10');
+IPS_ApplyChanges(12345);
+```
+
+**Aktionsbereich:**
+
+| Schaltfläche      | Funktion                                        |
+| ----------------- | ----------------------------------------------- |
+| Ortung ein        | Startet die Ortung (LED des Switches blinkt)    |
+| Ortung aus        | Beendet die Ortung                              |
+| Gerät neu starten | Startet den Switch neu (mit Sicherheitsabfrage) |
+| Testdaten sammeln | Stellt die anonymisierten Rohdaten des Geräts als JSON-Datei zum Download bereit, z. B. für Fehlermeldungen im Forum (`OMADA_CollectTestData($id)`). |
+
+## 5. Statusvariablen
+
+Die Statusvariablen werden automatisch angelegt, sobald der Controller den jeweiligen Wert liefert. Das Löschen einzelner kann zu Fehlfunktionen führen. `<n>` steht für die Portnummer.
+
+| Name                   | Ident              | Typ     | Beschreibung                                                                                                                                                           |
+| ---------------------- | ------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Verbindungszustand     | Status             | integer | Zustand am Controller: 0 = Getrennt, 1 = Verbunden, 2 = Ausstehend, 3 = Heartbeat ausgeblieben, 4 = Isoliert, 5 = Neustart, 6 = Firmware-Update, 7 = Wird eingerichtet |
+| CPU-Auslastung         | CpuUtil            | integer | CPU-Auslastung in %                                                                                                                                                    |
+| Speicherauslastung     | MemUtil            | integer | Speicherauslastung in %                                                                                                                                                |
+| Läuft seit             | RunningSince       | integer | Zeitpunkt des letzten Starts (Datum/Uhrzeit)                                                                                                                           |
+| Firmwareversion        | Firmware           | string  | Firmwareversion des Switches                                                                                                                                           |
+| IP-Adresse             | IPAddress          | string  | IP-Adresse des Switches                                                                                                                                                |
+| Verbundene Clients     | Clients            | integer | Anzahl der Online-Clients, die der Controller an diesem Switch führt                                                                                                   |
+| Ortung                 | Locate             | boolean | Ortung (blinkende LED) ein/aus, bedienbar                                                                                                                              |
+| LED                    | Led                | integer | LED-Einstellung, bedienbar: 0 = Aus, 1 = An, 2 = Site-Einstellung                                                                                                      |
+| PoE-Leistung           | PoePower           | float   | Aktuell abgegebene PoE-Leistung des Switches in W                                                                                                                      |
+| PoE-Leistung verfügbar | PoeRemain          | float   | Noch verfügbare PoE-Leistung des Switches in W                                                                                                                         |
+| Port n Verbindung      | Port\<n\>Link      | boolean | Link am Port: Getrennt/Verbunden                                                                                                                                       |
+| Port n PoE-Leistung    | Port\<n\>Poe       | float   | PoE-Leistung am Port in W (nur Ports mit PoE). Ist PoE am Port ausgeschaltet, steht hier 0 W                                                                           |
+| Port n PoE             | Port\<n\>PoeEnable | boolean | PoE am Port ein/aus, bedienbar (nur Ports mit PoE)                                                                                                                     |
+| Port n aktiv           | Port\<n\>Enable    | boolean | Port aktiviert/deaktiviert, bedienbar (nicht für Ports in einer Link-Aggregation)                                                                                      |
+| Port n Empfangsrate    | Port\<n\>Rx        | float   | Empfangsrate am Port in Mbit/s (nur mit Eigenschaft `PortTraffic`)                                                                                                     |
+| Port n Senderate       | Port\<n\>Tx        | float   | Senderate am Port in Mbit/s (nur mit Eigenschaft `PortTraffic`)                                                                                                        |
+
+Hinweise:
+
+- „Verbindungszustand“ zeigt neben dem Zustand des Controllers auch Neustart, Firmware-Update und Einrichtung an. Der Controller meldet in diesen Fällen weiterhin „Verbunden“, das Modul wertet zusätzlich den Detailzustand aus.
+- Der Controller meldet für Ports mit ausgeschaltetem PoE weiterhin die zuletzt gemessenen PoE-Werte. Das Modul setzt die PoE-Leistung dieser Ports deshalb auf 0 W, solange PoE laut Konfiguration aus ist.
+- „Port n PoE“ und „Port n aktiv“ werden aus der Konfiguration des Switches gelesen (alle 300 Sekunden). Änderungen in der Oberfläche des Controllers erscheinen daher erst mit der nächsten Konfigurationsabfrage, Änderungen über dieses Modul sofort.
+
+> [!WARNING]
+> Beim Schalten von PoE aktiviert das Modul am Port die Einstellung „Profil überschreiben“ (Profile Override) im Controller, sonst ignoriert der Controller die PoE-Einstellung. Diese Einstellung bleibt am Port bestehen und ist in der Oberfläche des Controllers sichtbar; sie kann dort bei Bedarf wieder zurückgenommen werden. Das Aktivieren und Deaktivieren eines Ports ändert diese Einstellung nicht.
+
+## 6. Visualisierung
+
+### Kachel Visualisierung
+
+Die Instanz bringt eine eigene Kachel mit (ab Symcon 9.1 auch maximiert als Vollbild). Der Inhalt passt sich der Größe der Kachel an:
+
+- **Sehr klein:** Anzahl der verbundenen Ports und die PoE-Leistung.
+- **Kompakt:** Kopfzeile mit Verbindungszustand, verbundenen Ports und PoE-Leistung sowie die Frontansicht des Switches. Jeder Port zeigt Link (grün), Portname und PoE-Leistung, ausgeschaltetes PoE und deaktivierte Ports sind gekennzeichnet.
+- **Groß:** Zusätzlich CPU, Speicher und Clients in der Kopfzeile, die Auswahl der LED-Einstellung (Aus/An/Site-Einstellung), die Schaltfläche zum Neustart (mit Sicherheitsabfrage) und eine Portliste mit Name, Zustand, PoE-Leistung und, wenn `PortTraffic` aktiv ist, Empfangs- und Senderate.
+
+Ein Klick auf einen Port (in der Frontansicht oder in der Portliste) öffnet das Port-Fenster mit Link, Portzustand und PoE. Dort gibt es getrennte Schaltflächen „Port deaktivieren“/„Port aktivieren“ und „PoE ausschalten“/„PoE einschalten“, jeweils mit Sicherheitsabfrage. An geschützten Ports ist „Port deaktivieren“ gesperrt und mit einem Schloss-Hinweis versehen.
+
+Die Portnamen stammen aus der Konfiguration des Controllers. Ports ohne eigenen Namen erscheinen als „Port n“.
+
+### WebFront Visualisierung
+
+Im klassischen WebFront werden die Statusvariablen angezeigt, bedienbare Variablen (Ortung, LED, Port n PoE, Port n aktiv) können geschaltet werden. Die eigene Kachel steht dort nicht zur Verfügung. Die Symbole der Variablen sind Font-Awesome-Symbole, die das klassische WebFront nicht anzeigt.
+
+## 7. PHP-Befehlsreferenz
+
+Alle Funktionen geben `true` zurück, wenn der Controller den Befehl angenommen hat. Im Fehlerfall wird eine Fehlermeldung ausgegeben (bei Aufrufen aus Skripten als Warnung) und die Funktion liefert `false`. Voraussetzung ist eine eingetragene Site-ID und MAC-Adresse.
+
+```php
+bool OMADA_SetPortEnabled(integer $InstanzID, integer $Port, bool $Enable);
+```
+
+Aktiviert (`true`) oder deaktiviert (`false`) einen Port. `$Port` ist die Portnummer wie im Controller (beginnend bei 1). Der Port muss in der Geräteliste des Controllers vorhanden sein, die Instanz kennt die Ports also erst nach der ersten Abfrage der Omada IO. Geschützte Ports (Port zum Controller und Eigenschaft `ProtectedPorts`) lassen sich nicht deaktivieren, die Funktion meldet dann „Port n ist geschützt und kann nicht abgeschaltet werden.“
 
 Beispiel:
-`OMADA_BeispielFunktion(12345);`
+
+```php
+OMADA_SetPortEnabled(12345, 4, false);
+```
+
+```php
+bool OMADA_SetPortPoe(integer $InstanzID, integer $Port, bool $Enable);
+```
+
+Schaltet PoE am Port `$Port` ein (`true`) oder aus (`false`). Nur für Ports mit PoE möglich, sonst meldet die Funktion „Port n unterstützt kein PoE.“ Aktiviert am Port „Profil überschreiben“ im Controller (siehe [5. Statusvariablen](#5-statusvariablen)).
+
+Beispiel:
+
+```php
+OMADA_SetPortPoe(12345, 1, false);
+```
+
+```php
+bool OMADA_SetLed(integer $InstanzID, integer $Mode);
+```
+
+Stellt die LED des Switches ein. `$Mode`: `0` = Aus, `1` = An, `2` = Einstellung der Site. Andere Werte werden mit „Ungültige LED-Einstellung.“ abgewiesen.
+
+Beispiel:
+
+```php
+OMADA_SetLed(12345, 2);
+```
+
+```php
+bool OMADA_Locate(integer $InstanzID, bool $Enable);
+```
+
+Startet (`true`) oder beendet (`false`) die Ortung, die LED des Switches blinkt dann. Am Switch nicht live geprüft (am Access Point mit demselben Aufruf geprüft).
+
+Beispiel:
+
+```php
+OMADA_Locate(12345, true);
+```
+
+```php
+bool OMADA_Reboot(integer $InstanzID);
+```
+
+Startet den Switch neu. Während des Neustarts sind die angeschlossenen Geräte nicht erreichbar, über PoE versorgte Geräte ggf. ohne Strom. Am Switch nicht live geprüft (am Access Point mit demselben Aufruf geprüft).
+
+Beispiel:
+
+```php
+OMADA_Reboot(12345);
+```
+
+```php
+bool OMADA_UpdateConfig(integer $InstanzID);
+```
+
+Liest die Konfiguration des Switches sofort neu (LED-Einstellung, Portnamen, PoE-Modus, Portstatus, Port zum Controller), statt auf die nächste Abfrage nach 300 Sekunden zu warten. Sinnvoll, wenn Ports in der Oberfläche des Controllers geändert wurden.
+
+Beispiel:
+
+```php
+OMADA_UpdateConfig(12345);
+```
+
+```php
+string OMADA_CollectTestData(integer $InstanzID);
+```
+
+Sammelt die Rohdaten aller Endpunkte, die das Modul für dieses Gerät auswertet, und liefert sie anonymisiert als JSON in Form einer Data-URL (`data:application/json;base64,…`). MAC-Adressen und öffentliche IP-Adressen werden durch Platzhalter ersetzt, Seriennummern und Schlüssel entfernt; Adressen im LAN bleiben erhalten. Fehler einzelner Endpunkte stehen mit im Ergebnis. Der Knopf `Testdaten sammeln` bietet die Datei in der Konsole zum Download an.
+
+```php
+echo OMADA_CollectTestData(12345);
+```
+
+## 8. Aktionen
+
+**Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**
+
+## 9. Anhang
+
+### 1. Changelog
+
+Siehe [Changelog der Library](../README.md#2-changelog)
+
+### 2. Spenden
+
+Schenkungen als Unterstützung für den Autor werden hier akzeptiert:
+
+PayPal:  
+[![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)
+
+Wunschliste:  
+[![Wunschliste](https://img.shields.io/badge/Wunschliste-Amazon-ff69fb.svg)](https://www.amazon.de/hz/wishlist/ls/YU4AI9AQT9F?ref_=wl_share)
+
+## 10. Lizenz
+
+[Custom NC-SA](../LICENSE)

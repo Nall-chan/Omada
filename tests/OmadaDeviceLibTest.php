@@ -109,6 +109,35 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertSame([Variables::PortRx, 1], array_slice($Values['Port1Rx'], 0, 2));
     }
 
+    public function testGatewayValues(): void
+    {
+        // Aufbau laut Doku (getWanStatus), nicht live: WAN, WAN/LAN im LAN-Modus, LAN
+        $Ports = [
+            ['port' => 1, 'type' => 0, 'mode' => 0, 'status' => 1, 'internetState' => 1, 'ip' => '203.0.113.7', 'rxRate' => 12500, 'txRate' => 1250, 'latency' => 12, 'loss' => 0.5, 'isp' => 'Provider'],
+            ['port' => 2, 'type' => 1, 'mode' => 1, 'status' => 1],
+            ['port' => 3, 'type' => 2, 'status' => 1],
+            ['port' => 4, 'type' => 1, 'mode' => 0, 'status' => 0, 'internetState' => 0, 'wanPortIpv4Config' => ['ip' => '198.51.100.2']]
+        ];
+        $Values = DeviceData::WanValues($Ports);
+        $this->assertTrue($Values['Wan1Link'][2]);
+        $this->assertTrue($Values['Wan1Internet'][2]);
+        $this->assertSame('203.0.113.7', $Values['Wan1IP'][2]);
+        // KB/s → Mbit/s (Annahme 1 KB = 1000 Byte)
+        $this->assertEqualsWithDelta(100.0, $Values['Wan1Download'][2], 0.001);
+        $this->assertEqualsWithDelta(10.0, $Values['Wan1Upload'][2], 0.001);
+        $this->assertSame(12, $Values['Wan1Latency'][2]);
+        $this->assertSame('Provider', $Values['Wan1Provider'][2]);
+        $this->assertSame([Variables::WanLink, 1], array_slice($Values['Wan1Link'], 0, 2));
+        // LAN-Ports und WAN/LAN im LAN-Modus nicht, fehlende Werte nicht als 0
+        $this->assertArrayNotHasKey('Wan2Link', $Values);
+        $this->assertArrayNotHasKey('Wan3Link', $Values);
+        $this->assertFalse($Values['Wan4Internet'][2]);
+        $this->assertSame('198.51.100.2', $Values['Wan4IP'][2]);
+        $this->assertArrayNotHasKey('Wan4Download', $Values);
+        $this->assertSame('203.0.113.9', DeviceData::GatewayValues(['publicIp' => '203.0.113.9'])[Variables::PublicIP][2]);
+        $this->assertSame([], DeviceData::GatewayValues([]));
+    }
+
     public function testPortConfigOnlyForPoePorts(): void
     {
         $this->assertSame([1], DeviceData::PoePorts(self::Switch));
@@ -331,7 +360,7 @@ class OmadaDeviceLibTest extends TestCase
                 }
             }
         }
-        foreach (['Omada AP', 'Omada Switch', 'Omada Switch ES'] as $Module) {
+        foreach (['Omada AP', 'Omada Switch', 'Omada Switch ES', 'Omada Gateway'] as $Module) {
             $Locale = json_decode(file_get_contents(__DIR__ . '/../' . $Module . '/locale.json'), true)['translations']['de'];
             foreach ($Texts as $Text) {
                 $this->assertArrayHasKey($Text, $Locale, $Module . ': ' . $Text);

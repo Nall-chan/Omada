@@ -61,6 +61,15 @@ namespace Omada\Device
         public const GeneralSwitch = 'switches/%s/general-config';
         public const GeneralSwitchEs = 'switches/es/%s/general-config';
 
+        /** Gateway: Zustand der WAN-Ports (relativ zu sites/{siteId}/, %s = MAC). */
+        public const GatewayWanStatus = 'gateways/%s/wan-status';
+
+        /** Timer des Gateways für den WAN-Status nach jedem Polling. */
+        public const WanTimer = 'WanStatus';
+
+        /** Verzögerung der WAN-Abfrage nach dem Polling in ms. */
+        public const WanDelay = 1000;
+
         /** Gültige Werte von ledSetting: 0 = aus, 1 = an, 2 = Einstellung der Site. */
         public const LedModes = [0, 1, 2];
     }
@@ -140,6 +149,15 @@ namespace Omada\Device
         public const PortTx = 'Port%dTx';
         public const PortPoeEnable = 'Port%dPoeEnable';
         public const PortEnable = 'Port%dEnable';
+        public const PublicIP = 'PublicIP';
+        public const WanLink = 'Wan%dLink';
+        public const WanInternet = 'Wan%dInternet';
+        public const WanIP = 'Wan%dIP';
+        public const WanDownload = 'Wan%dDownload';
+        public const WanUpload = 'Wan%dUpload';
+        public const WanLatency = 'Wan%dLatency';
+        public const WanLoss = 'Wan%dLoss';
+        public const WanProvider = 'Wan%dProvider';
 
         /**
          * Definitionen je Ident (Vorlage). Beschriftungen werden bei der Registrierung übersetzt.
@@ -303,6 +321,75 @@ namespace Omada\Device
                 Definition::Position     => 105,
                 Definition::Action       => true,
                 Definition::Presentation => ['PRESENTATION' => Presentation::Switch, 'ICON_TRUE' => 'network-wired', 'ICON_FALSE' => 'network-wired', 'USE_ICON_FALSE' => false]
+            ],
+            self::PublicIP => [
+                Definition::Type         => VARIABLETYPE_STRING,
+                Definition::Name         => 'Public IP address',
+                Definition::Position     => 12,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'globe']
+            ],
+            // WAN-Ports des Gateways (Position 1000 + Port * 10)
+            self::WanLink => [
+                Definition::Type         => VARIABLETYPE_BOOLEAN,
+                Definition::Name         => 'WAN %d link',
+                Definition::Position     => 1000,
+                Definition::Presentation => [
+                    'PRESENTATION' => Presentation::ValuePresentation,
+                    'ICON'         => 'network-wired',
+                    'OPTIONS'      => [
+                        ['Value' => false, 'Caption' => 'Down', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Red, 'ContentColorActive' => false],
+                        ['Value' => true, 'Caption' => 'Up', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                    ]
+                ]
+            ],
+            self::WanInternet => [
+                Definition::Type         => VARIABLETYPE_BOOLEAN,
+                Definition::Name         => 'WAN %d internet',
+                Definition::Position     => 1001,
+                Definition::Presentation => [
+                    'PRESENTATION' => Presentation::ValuePresentation,
+                    'ICON'         => 'globe',
+                    'OPTIONS'      => [
+                        ['Value' => false, 'Caption' => 'Offline', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Red, 'ContentColorActive' => false],
+                        ['Value' => true, 'Caption' => 'Online', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                    ]
+                ]
+            ],
+            self::WanIP => [
+                Definition::Type         => VARIABLETYPE_STRING,
+                Definition::Name         => 'WAN %d IP address',
+                Definition::Position     => 1002,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'list']
+            ],
+            self::WanDownload => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'WAN %d download rate',
+                Definition::Position     => 1003,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'download', 'SUFFIX' => ' Mbit/s', 'DIGITS' => 2]
+            ],
+            self::WanUpload => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'WAN %d upload rate',
+                Definition::Position     => 1004,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'upload', 'SUFFIX' => ' Mbit/s', 'DIGITS' => 2]
+            ],
+            self::WanLatency => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'WAN %d latency',
+                Definition::Position     => 1005,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'stopwatch', 'SUFFIX' => ' ms']
+            ],
+            self::WanLoss => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'WAN %d packet loss',
+                Definition::Position     => 1006,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'circle-exclamation', 'SUFFIX' => ' %', 'DIGITS' => 1]
+            ],
+            self::WanProvider => [
+                Definition::Type         => VARIABLETYPE_STRING,
+                Definition::Name         => 'WAN %d provider',
+                Definition::Position     => 1007,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'globe']
             ]
         ];
 
@@ -357,6 +444,9 @@ namespace Omada\Device
 
         /** Umrechnung Byte/s in Mbit/s. */
         private const BytesToMbit = 8 / 1000000;
+
+        /** Umrechnung KB/s in Mbit/s (Annahme: 1 KB = 1000 Byte). */
+        private const KiloBytesToMbit = 8 / 1000;
 
         /**
          * Laufzeit aus der Textform des Controllers in Sekunden.
@@ -675,6 +765,53 @@ namespace Omada\Device
             foreach (self::Radios as [$Band, , $RadioId]) {
                 if (in_array($Band, $Bands, true)) {
                     self::Add($Values, Variables::RadioClients, $Band, $PerRadio[$RadioId], 'int');
+                }
+            }
+            return $Values;
+        }
+
+        /**
+         * Werte des Gateways aus der Geräteliste (zusätzlich zu CommonValues).
+         */
+        public static function GatewayValues(array $Device): array
+        {
+            $Values = [];
+            self::Add($Values, Variables::PublicIP, null, $Device['publicIp'] ?? null, 'string');
+            return $Values;
+        }
+
+        /**
+         * Werte der WAN-Ports aus GET gateways/{mac}/wan-status (laut Doku 6.4, nicht live geprüft).
+         * Berücksichtigt werden Ports vom Typ WAN (0) oder WAN/LAN (1) im Modus WAN (mode 0, fehlt = WAN).
+         * Raten: Doku nennt KB/s → Annahme 1 KB = 1000 Byte, rxRate = Download (vom Provider empfangen).
+         *
+         * @param array $Ports Ergebnis der Abfrage (Liste der Ports)
+         */
+        public static function WanValues(array $Ports): array
+        {
+            $Values = [];
+            foreach ($Ports as $Port) {
+                if (!is_array($Port) || !is_numeric($Port['port'] ?? null)) {
+                    continue;
+                }
+                $Type = (int) ($Port['type'] ?? 0);
+                if (!in_array($Type, [0, 1], true) || ((int) ($Port['mode'] ?? 0) !== 0)) {
+                    continue;
+                }
+                $Number = (int) $Port['port'];
+                self::Add($Values, Variables::WanLink, $Number, $Port['status'] ?? null, 'bool');
+                self::Add($Values, Variables::WanInternet, $Number, $Port['internetState'] ?? null, 'bool');
+                $Ip = (string) ($Port['ip'] ?? ($Port['wanPortIpv4Config']['ip'] ?? ''));
+                if ($Ip !== '') {
+                    self::Add($Values, Variables::WanIP, $Number, $Ip, 'string');
+                }
+                self::Add($Values, Variables::WanDownload, $Number, is_numeric($Port['rxRate'] ?? null) ? $Port['rxRate'] * self::KiloBytesToMbit : null, 'float');
+                self::Add($Values, Variables::WanUpload, $Number, is_numeric($Port['txRate'] ?? null) ? $Port['txRate'] * self::KiloBytesToMbit : null, 'float');
+                self::Add($Values, Variables::WanLatency, $Number, $Port['latency'] ?? null, 'int');
+                self::Add($Values, Variables::WanLoss, $Number, $Port['loss'] ?? null, 'float');
+                $Isp = trim((string) ($Port['isp'] ?? ''));
+                if ($Isp !== '') {
+                    self::Add($Values, Variables::WanProvider, $Number, $Isp, 'string');
                 }
             }
             return $Values;

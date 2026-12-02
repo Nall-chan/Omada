@@ -341,7 +341,7 @@ namespace Omada\Site
         }
 
         /**
-         * Werte eines Ereignisses (Syslog/Webhook) der IO.
+         * Werte eines Ereignisses (Syslog) der IO.
          */
         public static function EventValues(array $Event, array $Names): array
         {

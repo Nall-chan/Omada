@@ -1,67 +1,263 @@
-# Omada Service
-Beschreibung des Moduls.
+[![SDK](https://img.shields.io/badge/Symcon-PHPModul-red.svg)](https://www.symcon.de/service/dokumentation/entwicklerbereich/sdk-tools/sdk-php/)
+[![Module Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.version&label=Modul%20Version&color=blue)](https://github.com/Nall-chan/Omada)
+[![Symcon Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.compatibility.version&suffix=%3E&label=Symcon%20Version&color=green)](https://www.symcon.de/de/service/dokumentation/installation/migrationen/v80-v81-q3-2025/)  
+[![License](https://img.shields.io/badge/License-Custom--NC--SA-green.svg)](#10-lizenz)
+[![Check Style](https://github.com/Nall-chan/Omada/workflows/Check%20Style/badge.svg)](https://github.com/Nall-chan/Omada/actions)
+[![Run Tests](https://github.com/Nall-chan/Omada/workflows/Run%20Tests/badge.svg)](https://github.com/Nall-chan/Omada/actions)  
+[![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](#2-spenden)
+[![Wunschliste](https://img.shields.io/badge/Wunschliste-Amazon-ff69fb.svg)](#2-spenden)
 
-### Inhaltsverzeichnis
+# Omada AP <!-- omit in toc -->
 
-1. [Funktionsumfang](#1-funktionsumfang)
-2. [Voraussetzungen](#2-voraussetzungen)
-3. [Software-Installation](#3-software-installation)
-4. [Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
-5. [Statusvariablen und Profile](#5-statusvariablen-und-profile)
-6. [WebFront](#6-webfront)
-7. [PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+Instanz für einen Omada Access Point, der von einem TP-Link Omada SDN Controller verwaltet wird.
 
-### 1. Funktionsumfang
+> [!WARNING]
+> Die Library befindet sich in der Testphase (Version 0.90). Statusvariablen und Funktionen können sich bis zur Version 1.00 noch ändern.
 
-*
+## Inhaltsverzeichnis <!-- omit in toc -->
 
-### 2. Voraussetzungen
+- [1. Funktionsumfang](#1-funktionsumfang)
+- [2. Voraussetzungen](#2-voraussetzungen)
+- [3. Software-Installation](#3-software-installation)
+- [4. Einrichten der Instanzen in Symcon](#4-einrichten-der-instanzen-in-symcon)
+  - [Konfigurationsseite](#konfigurationsseite)
+  - [Aktionsbereich](#aktionsbereich)
+  - [Instanzstatus](#instanzstatus)
+- [5. Statusvariablen](#5-statusvariablen)
+- [6. Visualisierung](#6-visualisierung)
+  - [Kachel Visualisierung](#kachel-visualisierung)
+  - [WebFront Visualisierung](#webfront-visualisierung)
+- [7. PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+- [8. Aktionen](#8-aktionen)
+- [9. Anhang](#9-anhang)
+  - [1. Changelog](#1-changelog)
+  - [2. Spenden](#2-spenden)
+- [10. Lizenz](#10-lizenz)
 
-- IP-Symcon ab Version 7.1
+## 1. Funktionsumfang
 
-### 3. Software-Installation
+- Zustand des Access Points (Verbindungszustand inkl. Neustart, Firmware-Update und Einrichtung), CPU- und Speicherauslastung, Startzeitpunkt, Firmwareversion und IP-Adresse.
+- Upload- und Download-Rate des Access Points.
+- Je Funkband (2,4 GHz, 5 GHz, 5 GHz-2, 6 GHz, soweit vorhanden) die Kanalauslastung und die Anzahl der verbundenen Clients.
+- Anzahl der verbundenen WLAN-Clients.
+- Bedienung: LED-Einstellung, Ortung (LED blinkt) und Neustart.
+- Eigene Kachel für die Kachel Visualisierung mit Funkbändern, Raten, Bedienung und den WLAN-Clients des Access Points.
 
-* Über den Module Store das 'Omada Service'-Modul installieren.
-* Alternativ über das Module Control folgende URL hinzufügen
+Die Instanz fragt den Controller nicht selbst zyklisch ab. Alle Werte kommen aus dem zentralen Abfragezyklus der [Omada IO](../Omada%20IO/) (Geräte- und Client-Liste der Site). Wie oft aktualisiert wird, legt die Eigenschaft `Aktualisierungsintervall` der Omada IO fest. Meldet die IO ein Ereignis (Syslog), fragt sie kurz danach zusätzlich ab.
 
-### 4. Einrichten der Instanzen in IP-Symcon
+Nur die LED-Einstellung liest die Instanz selbst aus der Gerätekonfiguration: 1 Sekunde nach dem ersten empfangenen Abfragezyklus und danach alle 300 Sekunden.
 
- Unter 'Instanz hinzufügen' kann das 'Omada Service'-Modul mithilfe des Schnellfilters gefunden werden.  
-	- Weitere Informationen zum Hinzufügen von Instanzen in der [Dokumentation der Instanzen](https://www.symcon.de/service/dokumentation/konzepte/instanzen/#Instanz_hinzufügen)
+## 2. Voraussetzungen
 
-__Konfigurationsseite__:
+- Symcon ab Version 8.1
+- Eine eingerichtete [Omada IO](../Omada%20IO/) mit Verbindung zum Omada Controller
+- Ein vom Omada Controller verwalteter (adoptierter) Access Point
 
-Name     | Beschreibung
--------- | ------------------
-         |
-         |
+## 3. Software-Installation
 
-### 5. Statusvariablen und Profile
+Dieses Modul ist Bestandteil der Library [Omada Controller](../README.md#3-software-installation) und wird mit ihr installiert.
 
-Die Statusvariablen/Kategorien werden automatisch angelegt. Das Löschen einzelner kann zu Fehlfunktionen führen.
+## 4. Einrichten der Instanzen in Symcon
 
-#### Statusvariablen
+> [!TIP]
+> Instanzen dieses Moduls werden am einfachsten über den [Omada Konfigurator](../Omada%20Configurator/) angelegt. Er trägt Site-ID und MAC-Adresse ein und verbindet die Instanz mit der Omada IO.
 
-Name   | Typ     | Beschreibung
------- | ------- | ------------
-       |         |
-       |         |
+Eine manuell angelegte Instanz muss mit der Omada IO verbunden werden. Site-ID und MAC-Adresse sind dann selbst einzutragen.
 
-#### Profile
+### Konfigurationsseite
 
-Name   | Typ
------- | -------
-       |
-       |
+| Eigenschaft           | Name     | Typ    | Standardwert | Beschreibung                                                                                              |
+| --------------------- | -------- | ------ | ------------ | --------------------------------------------------------------------------------------------------------- |
+| Site-ID               | `SiteId` | string | (leer)       | ID der Site im Omada Controller, zu der der Access Point gehört (keine Bezeichnung, sondern die interne ID der Site). |
+| MAC-Adresse des Geräts | `MAC`    | string | (leer)       | MAC-Adresse des Access Points, z. B. `AA-BB-CC-DD-EE-FF` oder `AA:BB:CC:DD:EE:FF`.                         |
 
-### 6. WebFront
-
-Die Funktionalität, die das Modul im WebFront bietet.
-
-### 7. PHP-Befehlsreferenz
-
-`boolean OMADA_BeispielFunktion(integer $InstanzID);`
-Erklärung der Funktion.
+Fehlt eine der beiden Angaben, bleibt die Instanz inaktiv (Status 104) und empfängt keine Daten.
 
 Beispiel:
-`OMADA_BeispielFunktion(12345);`
+
+```php
+IPS_SetProperty(12345, 'SiteId', '0123456789abcdef01234567');
+IPS_SetProperty(12345, 'MAC', 'AA-BB-CC-DD-EE-FF');
+IPS_ApplyChanges(12345);
+```
+
+### Aktionsbereich
+
+| Schaltfläche       | Funktion                                                       |
+| ------------------ | -------------------------------------------------------------- |
+| Ortung ein         | Schaltet die Ortung ein (`OMADA_Locate($id, true)`).           |
+| Ortung aus         | Schaltet die Ortung aus (`OMADA_Locate($id, false)`).          |
+| Gerät neu starten  | Startet den Access Point nach einer Sicherheitsabfrage neu (`OMADA_Reboot($id)`). |
+| Testdaten sammeln | Stellt die anonymisierten Rohdaten des Geräts als JSON-Datei zum Download bereit, z. B. für Fehlermeldungen im Forum (`OMADA_CollectTestData($id)`). |
+
+### Instanzstatus
+
+| Code | Bedeutung                                                                                       |
+| ---- | ----------------------------------------------------------------------------------------------- |
+| 102  | Aktiv                                                                                           |
+| 104  | Inaktiv, Site-ID oder MAC-Adresse fehlt                                                         |
+| 201  | Gerät am Controller nicht gefunden: Der Access Point fehlte in 3 Abfragen in Folge in der Geräteliste der Site |
+
+Taucht der Access Point wieder in der Geräteliste auf, wechselt die Instanz selbstständig zurück auf aktiv.
+
+## 5. Statusvariablen
+
+Die Statusvariablen werden erst angelegt, wenn der Controller den jeweiligen Wert liefert. Fehlt ein Wert in der Antwort des Controllers, behält die Variable ihren letzten Wert. Die Variable `Ortung` wird beim Übernehmen der Konfiguration angelegt, `LED` nach dem ersten Lesen der Gerätekonfiguration.
+
+| Name                          | Ident                         | Typ     | Beschreibung                                                                                                                       |
+| ----------------------------- | ----------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Verbindungszustand            | `Status`                      | integer | Zustand des Access Points am Controller, siehe Tabelle unten.                                                                     |
+| CPU-Auslastung                | `CpuUtil`                     | integer | CPU-Auslastung in %.                                                                                                               |
+| Speicherauslastung            | `MemUtil`                     | integer | Speicherauslastung in %.                                                                                                           |
+| Läuft seit                    | `RunningSince`                | integer | Zeitpunkt des letzten Starts (Datum/Uhrzeit), berechnet aus letztem Kontakt und Laufzeit. Abweichungen unter 120 Sekunden werden ignoriert. |
+| Firmwareversion               | `Firmware`                    | string  | Firmwareversion des Access Points.                                                                                                 |
+| IP-Adresse                    | `IPAddress`                   | string  | IP-Adresse des Access Points.                                                                                                      |
+| Verbundene Clients            | `Clients`                     | integer | Anzahl der aktuell mit dem Access Point verbundenen Clients.                                                                       |
+| Ortung                        | `Locate`                      | boolean | Ortung ein/aus (bedienbar). Zeigt den zuletzt gesendeten Befehl, nicht den vom Controller gelesenen Zustand.                       |
+| LED                           | `Led`                         | integer | LED-Einstellung (bedienbar): `0` = Aus, `1` = An, `2` = Site-Einstellung.                                                          |
+| Upload-Rate                   | `UploadRate`                  | float   | Upload-Rate des Access Points laut Controller in Mbit/s (der Controller liefert Byte/s).                                           |
+| Download-Rate                 | `DownloadRate`                | float   | Download-Rate des Access Points laut Controller in Mbit/s (der Controller liefert Byte/s).                                         |
+| Kanalauslastung 2.4 GHz       | `Radio2gUtil`                 | integer | Kanalauslastung des Funkbands in % (siehe Hinweis unten).                                                                          |
+| Clients 2.4 GHz               | `Radio2gClients`              | integer | Anzahl der verbundenen Clients im Funkband.                                                                                        |
+| Kanalauslastung 5 GHz         | `Radio5gUtil`                 | integer | wie oben, nur wenn der Access Point das Funkband meldet                                                                            |
+| Clients 5 GHz                 | `Radio5gClients`              | integer | wie oben, nur wenn der Access Point das Funkband meldet                                                                            |
+| Kanalauslastung 5 GHz-2       | `Radio5g2Util`                | integer | wie oben, nur bei Access Points mit zweitem 5-GHz-Funkmodul                                                                        |
+| Clients 5 GHz-2               | `Radio5g2Clients`             | integer | wie oben, nur bei Access Points mit zweitem 5-GHz-Funkmodul                                                                        |
+| Kanalauslastung 6 GHz         | `Radio6gUtil`                 | integer | wie oben, nur bei Access Points mit 6-GHz-Funkmodul                                                                                |
+| Clients 6 GHz                 | `Radio6gClients`              | integer | wie oben, nur bei Access Points mit 6-GHz-Funkmodul                                                                                |
+
+> [!NOTE]
+> Die Kanalauslastung ist eine Annahme des Moduls: Sie wird als Summe aus Sende-, Empfangs- und Fremdanteil (`txUtil` + `rxUtil` + `interUtil` des Controllers) berechnet und auf 100 % begrenzt.
+
+Werte des Verbindungszustands:
+
+| Wert | Anzeige                | Bedeutung                                                         |
+| ---- | ---------------------- | ----------------------------------------------------------------- |
+| 0    | Getrennt               | Der Access Point ist nicht mit dem Controller verbunden.           |
+| 1    | Verbunden              | Der Access Point ist verbunden und betriebsbereit.                |
+| 2    | Ausstehend             | Der Access Point wartet auf die Übernahme durch den Controller.    |
+| 3    | Heartbeat ausgeblieben | Der Controller hat die letzte Rückmeldung des Geräts nicht erhalten. |
+| 4    | Isoliert               | Der Access Point hat keine Verbindung zum Netzwerk (z. B. Uplink getrennt). |
+| 5    | Neustart               | Der Access Point startet neu.                                     |
+| 6    | Firmware-Update        | Der Access Point aktualisiert seine Firmware.                     |
+| 7    | Wird eingerichtet      | Der Controller überträgt die Konfiguration auf den Access Point.  |
+
+## 6. Visualisierung
+
+### Kachel Visualisierung
+
+Die Instanz bringt eine eigene Kachel mit. Ab Symcon 9.1 lässt sie sich zusätzlich maximiert öffnen. Der Inhalt passt sich der Kachelgröße an:
+
+- **Kleinste Größe:** Anzahl der Clients und die Kanalauslastung je Funkband.
+- **Kompakt:** Verbindungszustand, Anzahl der Clients, Download-Rate und je Funkband eine Karte mit Kanalauslastung (Balken, ab 70 % farblich hervorgehoben) und Anzahl der Clients.
+- **Groß und maximiert:** zusätzlich Upload-Rate, CPU- und Speicherauslastung, die Bedienung und die Liste der WLAN-Clients.
+  - LED-Auswahl `Aus` / `An` / `Site-Einstellung`
+  - Ortung ein/aus
+  - Neustart, mit Sicherheitsabfrage
+  - WLAN-Clients des Access Points mit Signalstärke (Balken, Tooltip mit Signal in % und dBm), Funkband, SSID, Kennzeichen „Gast“, Verbindungsrate und Online-Zeit
+
+### WebFront Visualisierung
+
+Im klassischen WebFront werden nur die Statusvariablen angezeigt, die eigene Kachel steht dort nicht zur Verfügung. Die Statusvariablen verwenden Font-Awesome-Symbole, die das klassische WebFront nicht anzeigt.
+
+## 7. PHP-Befehlsreferenz
+
+Alle Funktionen geben `true` zurück, wenn der Controller den Befehl angenommen hat. Im Fehlerfall (fehlende Site-ID oder MAC-Adresse, keine Verbindung zum Controller, Fehlermeldung des Controllers) wird eine Fehlermeldung ausgegeben und `false` zurückgegeben.
+
+```php
+bool OMADA_Reboot(integer $InstanzID);
+```
+
+Startet den Access Point neu. Während des Neustarts zeigt die Variable `Verbindungszustand` den Wert `Neustart`.
+
+Beispiel:
+
+```php
+OMADA_Reboot(12345);
+```
+
+---
+
+```php
+bool OMADA_Locate(integer $InstanzID, bool $Enable);
+```
+
+Schaltet die Ortung des Access Points ein (`true`, die LED blinkt) oder aus (`false`). Die Variable `Ortung` wird nach erfolgreichem Befehl auf den gesendeten Wert gesetzt.
+
+Beispiel:
+
+```php
+OMADA_Locate(12345, true);
+```
+
+---
+
+```php
+bool OMADA_SetLed(integer $InstanzID, integer $Mode);
+```
+
+Stellt die LED des Access Points ein. Zulässige Werte für `$Mode`:
+
+| Wert | Bedeutung                                       |
+| ---- | ----------------------------------------------- |
+| 0    | Aus                                             |
+| 1    | An                                              |
+| 2    | Site-Einstellung (LED-Einstellung der Site übernehmen) |
+
+Andere Werte werden mit der Meldung „Ungültige LED-Einstellung.“ abgewiesen.
+
+Beispiel:
+
+```php
+OMADA_SetLed(12345, 2);
+```
+
+---
+
+```php
+bool OMADA_UpdateConfig(integer $InstanzID);
+```
+
+Liest die Gerätekonfiguration (LED-Einstellung) sofort vom Controller, statt auf den nächsten Durchlauf (alle 300 Sekunden) zu warten.
+
+Beispiel:
+
+```php
+OMADA_UpdateConfig(12345);
+```
+
+```php
+string OMADA_CollectTestData(integer $InstanzID);
+```
+
+Sammelt die Rohdaten aller Endpunkte, die das Modul für dieses Gerät auswertet, und liefert sie anonymisiert als JSON in Form einer Data-URL (`data:application/json;base64,…`). MAC-Adressen und öffentliche IP-Adressen werden durch Platzhalter ersetzt, Seriennummern und Schlüssel entfernt; Adressen im LAN bleiben erhalten. Fehler einzelner Endpunkte stehen mit im Ergebnis. Der Knopf `Testdaten sammeln` bietet die Datei in der Konsole zum Download an.
+
+```php
+echo OMADA_CollectTestData(12345);
+```
+
+## 8. Aktionen
+
+**Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**
+
+Bedienbar sind die Variablen `Ortung` und `LED`.
+
+## 9. Anhang
+
+### 1. Changelog
+
+Siehe [Changelog der Library](../README.md#2-changelog).
+
+### 2. Spenden
+
+Schenkungen als Unterstützung für den Autor werden hier akzeptiert:
+
+PayPal:  
+[![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)
+
+Wunschliste:  
+[![Wunschliste](https://img.shields.io/badge/Wunschliste-Amazon-ff69fb.svg)](https://www.amazon.de/hz/wishlist/ls/YU4AI9AQT9F?ref_=wl_share)
+
+## 10. Lizenz
+
+[Custom NC-SA](../LICENSE)

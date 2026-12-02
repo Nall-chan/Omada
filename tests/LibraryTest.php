@@ -49,6 +49,11 @@ class LibraryTest extends TestCaseSymconValidation
         $this->validateModule(__DIR__ . '/../Omada Switch ES');
     }
 
+    public function testValidateGateway(): void
+    {
+        $this->validateModule(__DIR__ . '/../Omada Gateway');
+    }
+
     public function testValidateClients(): void
     {
         $this->validateModule(__DIR__ . '/../Omada Clients');

@@ -18,8 +18,9 @@
                 {
                     "name": "OmadaId",
                     "type": "ValidationTextBox",
-                    "caption": "Omada ID (empty = automatic)",
-                    "width": "300px"
+                    "caption": "Omada ID",
+                    "width": "300px",
+                    "validate": "^[0-9A-Za-z]+$"
                 },
                 {
                     "name": "VerifySSL",
@@ -79,26 +80,7 @@
         },
         {
             "type": "RowLayout",
-            "items": [
-                {
-                    "name": "Webhook",
-                    "type": "CheckBox",
-                    "caption": "Receive events from the controller (webhook)"
-                },
-                {
-                    "name": "WebhookHost",
-                    "type": "ValidationTextBox",
-                    "caption": "Symcon address for the controller (empty = automatic)",
-                    "width": "400px",
-                    "validate": "^$|^https?:\\/\\/.+$"
-                },
-                {
-                    "name": "WebhookSecret",
-                    "type": "PasswordTextBox",
-                    "caption": "Secret of a webhook created in the controller",
-                    "width": "300px"
-                }
-            ]
+            "items": []
         }
     ],
     "actions": [
@@ -139,43 +121,6 @@
                             "link": false,
                             "onClick": "echo OMADA_RemoveSyslog($id);",
                             "confirm": "Remote logging is disabled for all sites sending to this Symcon system. Continue?"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "type": "ExpansionPanel",
-            "name": "WebhookPanel",
-            "caption": "Webhook",
-            "expanded": true,
-            "visible": false,
-            "items": [
-                {
-                    "type": "Label",
-                    "caption": ""
-                },
-                {
-                    "type": "Label",
-                    "name": "WebhookState",
-                    "caption": ""
-                },
-                {
-                    "type": "RowLayout",
-                    "items": [
-                        {
-                            "type": "Button",
-                            "caption": "Set up webhook on the controller",
-                            "link": false,
-                            "onClick": "echo OMADA_SetupWebhook($id);",
-                            "confirm": "The webhook is created on the controller and enabled for all sites. For device, client and WAN events the log and the webhook notification are activated. Continue?"
-                        },
-                        {
-                            "type": "Button",
-                            "caption": "Remove webhook from the controller",
-                            "link": false,
-                            "onClick": "echo OMADA_RemoveWebhook($id);",
-                            "confirm": "The webhook is disabled for all sites and deleted on the controller. Continue?"
                         }
                     ]
                 }

@@ -2,238 +2,156 @@
 
 declare(strict_types=1);
 
-eval('declare(strict_types=1);namespace OmadaDiscovery {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/BufferHelper.php') . '}');
 eval('declare(strict_types=1);namespace OmadaDiscovery {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/DebugHelper.php') . '}');
 
 require_once dirname(__DIR__) . '/libs/OmadaLib.php';
 
+use Omada\Discovery\Discovery;
+use Omada\GUID;
+
 /**
+ * Discovery: sucht Omada Controller im lokalen Netz (Protokoll der Omada-App, UDP-Port 27001)
+ * und legt für gefundene Controller die Omada IO an (Adresse und Omada-ID vorausgefüllt, mit UDP Socket für Syslog).
+ *
  * @method bool SendDebug(string $Message, mixed $Data, int $Format)
  *
  * @author        Michael Tröger <nall4chan@gmail.com>
  * @copyright     2024-2026 Michael Tröger
  * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
  *
- * @version       0.1
+ * @version       0.90
  */
 class OmadaDiscovery extends IPSModuleStrict
 {
-    use \OmadaDiscovery\BufferHelper;
     use \OmadaDiscovery\DebugHelper;
 
-    public function Create(): void
-    {
-        //Never delete this line!
-        parent::Create();
-    }
-
-    public function Destroy(): void
-    {
-        //Never delete this line!
-        parent::Destroy();
-    }
-
+    /**
+     * Interne Funktion des SDK.
+     */
     public function ApplyChanges(): void
     {
         //Never delete this line!
         parent::ApplyChanges();
+        $this->SetStatus(IS_ACTIVE);
     }
 
+    /**
+     * Interne Funktion des SDK.
+     * Sucht die Controller und gleicht sie über die Omada-ID mit den vorhandenen Omada IO Instanzen ab (jede Omada-ID ist eindeutig).
+     */
     public function GetConfigurationForm(): string
     {
         $Form = json_decode(file_get_contents(__DIR__ . '/form.json'), true);
-        if ($this->GetStatus() == IS_CREATING) {
+        if ($this->GetStatus() === IS_CREATING) {
             return json_encode($Form);
         }
-        $Devices = $this->DiscoverDevices();
-        if ((count($Devices) == 0) && IPS_GetOption('NATSupport')) {
-            $Form['actions'][1]['visible'] = true;
-            $this->SendDebug('FORM', json_encode($Form), 0);
-            $this->SendDebug('FORM', json_last_error_msg(), 0);
-            return json_encode($Form);
-        }
-        return json_encode($Form);
-        $IPSDevices = $this->GetIPSInstances();
-
-        $Values = [];
-
-        foreach ($Devices as $IPAddress => $Device) {
-            $AddValue = [
-                'IPAddress'  => $IPAddress,
-                'servername' => $Device['ENAME'],
-                'name'       => 'Logitech Media Server (' . $Device['ENAME'] . ')',
-                'version'    => $Device['VERS'],
-                'instanceID' => 0
+        // Vorhandene Omada IO: Omada-ID aus der Eigenschaft (leer = nicht eingetragen) und Adresse
+        $Existing = [];
+        foreach (IPS_GetInstanceListByModuleID(GUID::IO) as $InstanceId) {
+            $Existing[$InstanceId] = [
+                'id'   => strtolower(trim((string) IPS_GetProperty($InstanceId, \Omada\IO\Property::OmadaId))),
+                'host' => \Omada\Api\Protocol::NormalizeHost((string) IPS_GetProperty($InstanceId, \Omada\IO\Property::Host))
             ];
-            $InstanceID = array_search($IPAddress, $IPSDevices);
-            if ($InstanceID === false) {
-                $InstanceID = array_search(strtolower($Device['Host']), $IPSDevices);
-                if ($InstanceID !== false) {
-                    $AddValue['IPAddress'] = $Device['Host'];
-                }
-            }
-            if ($InstanceID !== false) {
-                unset($IPSDevices[$InstanceID]);
-                $AddValue['name'] = IPS_GetLocation($InstanceID);
-                $AddValue['instanceID'] = $InstanceID;
-            }
-
-            $AddValue['create'] = [
-                [
-                    'moduleID'      => '{35028918-3F9C-4524-9FB4-DBAF429C6E18}',
-                    'configuration' => new stdClass()
-                ],
-                [
-                    'moduleID'      => '{96A9AB3A-2538-42C5-A130-FC34205A706A}',
-                    'configuration' => [
-                        'Webport' => (int) $Device['JSON']
-                    ]
-                ],
-                [
-                    'moduleID'      => '{3CFF0FD9-E306-41DB-9B5A-9D06D38576C3}',
-                    'configuration' => [
-                        'Host' => $AddValue['IPAddress'],
-                        'Port' => 9090
+        }
+        $Controllers = $this->Search();
+        $FoundIps = array_column($Controllers, 'ip');
+        $Values = [];
+        foreach ($Controllers as $Controller) {
+            $Host = Discovery::HostUrl($Controller);
+            $Row = [
+                'IPAddress'  => $Controller['ip'],
+                'name'       => (string) ($Controller['name'] ?? 'Omada Controller'),
+                'model'      => (string) ($Controller['model'] ?? ''),
+                'version'    => (string) ($Controller['version'] ?? ''),
+                'instanceID' => 0,
+                'create'     => [
+                    [
+                        'moduleID'      => GUID::IO,
+                        'configuration' => [
+                            \Omada\IO\Property::Host    => $Host,
+                            \Omada\IO\Property::OmadaId => $Controller['id']
+                        ],
+                        'name'          => sprintf($this->Translate('Omada IO (%s)'), $Controller['name'] ?? $Controller['ip'])
+                    ],
+                    [
+                        'moduleID'      => GUID::UdpSocket,
+                        'configuration' => ['Open' => true, 'BindPort' => \Omada\IO\Syslog::DefaultPort]
                     ]
                 ]
             ];
-            $Values[] = $AddValue;
+            // Die erste Omada IO mit dieser Omada-ID gehört zum Controller, weitere erscheinen unten als überzählig.
+            foreach ($Existing as $InstanceId => $Io) {
+                if ($Io['id'] === strtolower($Controller['id'])) {
+                    unset($Existing[$InstanceId]);
+                    $Row['instanceID'] = $InstanceId;
+                    $Row['name'] = IPS_GetName($InstanceId);
+                    break;
+                }
+            }
+            $Values[] = $Row;
         }
-
-        foreach ($IPSDevices as $InstanceID => $IPAddress) {
+        // Übrige Omada IO (ohne oder mit abweichender Omada-ID oder doppelt): ohne create, damit rot markiert
+        foreach ($Existing as $InstanceId => $Io) {
+            $Ip = (string) parse_url($Io['host'], PHP_URL_HOST);
             $Values[] = [
-                'IPAddress'  => $IPAddress,
-                'version'    => '',
-                'servername' => '',
-                'name'       => IPS_GetLocation($InstanceID),
-                'instanceID' => $InstanceID
+                'IPAddress'  => $Ip,
+                'name'       => IPS_GetName($InstanceId),
+                'model'      => '',
+                'version'    => in_array($Ip, $FoundIps, true) ? '' : $this->Translate('Not found'),
+                'instanceID' => $InstanceId
             ];
         }
+        if (count($Values) === 0) {
+            $Form['actions'][1]['visible'] = true;
+        }
         $Form['actions'][0]['values'] = $Values;
-        $this->SendDebug('FORM', json_encode($Form), 0);
-        $this->SendDebug('FORM', json_last_error_msg(), 0);
         return json_encode($Form);
     }
 
-    private function DiscoverDevices(): array
+    /**
+     * Sendet die Suchanfrage per Broadcast und sammelt die Antworten.
+     *
+     * @return array Omada-ID => Daten des Controllers
+     */
+    private function Search(): array
     {
-        $this->SendDebug('Discover', $this->Translate('Background discovery of Omada Controller'), 0);
-        list($publicKey, $privateKey, $pkGenerate) = $this->CreateNewKeys();
-        $socket = socket_create(AF_INET, SOCK_DGRAM, SOL_UDP);
-        if (!$socket) {
-            $this->SendDebug('Discover', $this->Translate('Error on create socket'), 0);
+        $Key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        if ($Key === false) {
+            $this->SendDebug('Search', $this->Translate('Symcon could not create a key for the search (OpenSSL).'), 0);
             return [];
         }
-        socket_set_option($socket, SOL_SOCKET, SO_BROADCAST, 1);
-        socket_set_option($socket, SOL_SOCKET, SO_REUSEADDR, 1);
-        socket_set_option($socket, SOL_SOCKET, SO_RCVTIMEO, ['sec' => 1, 'usec' => 100000]);
-        socket_bind($socket, '0.0.0.0', 0);
-        $message = json_encode(
-            [
-                'params' => [
-                    'apiProtocol'    => '1.7.0',
-                    'key'            => $publicKey,
-                    'supportGateway' => 0,
-                    'version'        => 1
-                ],
-                'request_type' => 2
-            ],
-            JSON_UNESCAPED_SLASHES
-        );
-        $message = pack('N', strlen($message)) . $message;
-        $this->SendDebug('Search', $message, 0);
-        if (@socket_sendto($socket, $message, strlen($message), 0, '255.255.255.255', 27001) === false) {
+        $Request = Discovery::Request((string) openssl_pkey_get_details($Key)['key']);
+        $Socket = @socket_create(AF_INET, SOCK_DGRAM, SOL_UDP);
+        if ($Socket === false) {
+            $this->SendDebug('Search', socket_strerror(socket_last_error()), 0);
             return [];
         }
-        usleep(100000);
-        $i = 50;
-        $buf = '';
-        $IPAddress = '';
-        $Port = 0;
-        $DeviceData = [];
-        while ($i) {
-            $ret = @socket_recvfrom($socket, $buf, 2048, 0, $IPAddress, $Port);
-            if ($ret === false) {
-                break;
-            }
-            if ($ret === 0) {
-                $i--;
+        socket_set_option($Socket, SOL_SOCKET, SO_BROADCAST, 1);
+        socket_set_option($Socket, SOL_SOCKET, SO_RCVTIMEO, ['sec' => 0, 'usec' => 200000]);
+        @socket_bind($Socket, '0.0.0.0', 0);
+        $Interfaces = function_exists('net_get_interfaces') ? (net_get_interfaces() ?: []) : [];
+        foreach (Discovery::BroadcastAddresses($Interfaces) as $Address) {
+            $this->SendDebug('Search', $Address . ':' . Discovery::Port, 0);
+            @socket_sendto($Socket, $Request, strlen($Request), 0, $Address, Discovery::Port);
+        }
+        $Found = [];
+        $End = microtime(true) + Discovery::Timeout;
+        while (microtime(true) < $End) {
+            $Buffer = '';
+            $From = '';
+            $Port = 0;
+            if (@socket_recvfrom($Socket, $Buffer, 65535, 0, $From, $Port) === false) {
                 continue;
             }
-            $this->SendDebug('Receive', $buf, 0);
-            $Data = json_decode(substr($buf, 4), true);
-            $this->SendDebug('Receive Data', $Data, 0);
-
-            /*             openssl_private_decrypt(base64_decode($Data['load']), $load, $privateKey);
-                        $this->SendDebug('Receive load', $load, 0);
-                        openssl_private_decrypt(base64_decode($Data['key']), $key, $privateKey);
-                        $this->SendDebug('Receive key', $key, 0); */
-
-            $this->SendDebug('Receive Dataload', base64_decode($Data['load']), 0);
-            $this->SendDebug('Receive Datakey', base64_decode($Data['key']), 0);
-            //openssl_open(base64_decode($Data['load']), $open, base64_decode($Data['key']), $privateKey, 'seed');
-            //$this->SendDebug('open', $open, 0);
-            //$shared_secret = openssl_dh_compute_key(base64_decode($Data['key']), $pkGenerate);
-            //$this->SendDebug('shared_secret', $shared_secret, 0);
-            /*
-
-            openssl_public_decrypt(base64_decode($Data['load']), $load, $publicKey);
-            $this->SendDebug('Receive load', $load, 0);
-            openssl_public_decrypt(base64_decode($Data['key']), $key, $publicKey);
-            $this->SendDebug('Receive key', $key, 0);
-             */
-            //openssl_decrypt(base64_decode($Data['load']),''
-            /*
-            $Serach = ['UUID', 'ENAME', 'VERS', 'JSON'];
-            foreach ($Serach as $Key) {
-                $start = strpos($buf, $Key);
-                if ($start !== false) {
-                    $DeviceData[$IPAddress][$Key] = substr($buf, $start + strlen($Key) + 1, ord($buf[$start + strlen($Key)]));
-                }
+            $Controller = Discovery::ParseResponse($Buffer, $Key);
+            if ($Controller === null) {
+                $this->SendDebug('Invalid answer', $From, 0);
+                continue;
             }
-            $DeviceData[$IPAddress]['Host'] = gethostbyaddr($IPAddress);
-             */
+            $this->SendDebug('Found', $From . ': ' . ($Controller['name'] ?? '') . ' ' . ($Controller['version'] ?? ''), 0);
+            $Found[$Controller['id']] = $Controller;
         }
-        socket_close($socket);
-        //$this->SendDebug('Found', $DeviceData, 0);
-        return $DeviceData;
-    }
-    private function CreateNewKeys(): array
-    {
-        $this->SendDebug('CreateNewKeyPair', 'start', 0);
-        $basedir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . $this->InstanceID;
-        $configfile = $basedir . '.cnf';
-        $newLine = "\r\n";
-        $strCONFIG = 'default_md = sha256' . $newLine;
-        $strCONFIG .= 'default_days = 3650' . $newLine;
-        $strCONFIG .= $newLine;
-        $strCONFIG .= '[ req ]' . $newLine;
-        $strCONFIG .= 'default_bits = 2048' . $newLine;
-        $strCONFIG .= 'distinguished_name = req_DN' . $newLine;
-        $strCONFIG .= 'string_mask = nombstr' . $newLine;
-        $strCONFIG .= 'prompt = no' . $newLine;
-        $strCONFIG .= $newLine;
-        /*         $strCONFIG .= '[ req_DN ]' . $newLine;
-                $strCONFIG .= '0.organizationName = "' . $this->ClientName . '"' . $newLine;
-                $strCONFIG .= 'commonName = "' . $this->ClientName . '"' . $newLine;
-                $strCONFIG .= $newLine;
-         */
-        $fp = fopen($configfile, 'w');
-        fwrite($fp, $strCONFIG);
-        fclose($fp);
-        $configKey = [
-            'config'           => $configfile,
-            'digest_alg'       => OPENSSL_ALGO_SHA512, //'sha512',
-            'private_key_bits' => 2048,
-            'private_key_type' => OPENSSL_KEYTYPE_RSA,
-        ];
-        $pkGenerate = openssl_pkey_new($configKey);
-        $pkGeneratePublic = openssl_pkey_get_details($pkGenerate)['key'];
-        $this->SendDebug('deails ', openssl_pkey_get_details($pkGenerate), 0);
-        $this->SendDebug('public ', $pkGeneratePublic, 0);
-        openssl_pkey_export($pkGenerate, $pkGeneratePrivate);
-        $this->SendDebug('private ', $pkGeneratePrivate, 0);
-        unlink($configfile);
-        return [$pkGeneratePublic, $pkGeneratePrivate, $pkGenerate];
+        socket_close($Socket);
+        return $Found;
     }
 }

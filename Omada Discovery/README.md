@@ -1,67 +1,88 @@
-# Omada Discovery
-Beschreibung des Moduls.
+[![SDK](https://img.shields.io/badge/Symcon-PHPModul-red.svg)](https://www.symcon.de/service/dokumentation/entwicklerbereich/sdk-tools/sdk-php/)
+[![Module Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.version&label=Modul%20Version&color=blue)](https://github.com/Nall-chan/Omada)
+[![Symcon Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.compatibility.version&suffix=%3E&label=Symcon%20Version&color=green)](https://www.symcon.de/de/service/dokumentation/installation/migrationen/v80-v81-q3-2025/)  
+[![License](https://img.shields.io/badge/License-Custom--NC--SA-green.svg)](#10-lizenz)
 
-### Inhaltsverzeichnis
+# Omada Discovery <!-- omit in toc -->
 
-1. [Funktionsumfang](#1-funktionsumfang)
-2. [Voraussetzungen](#2-voraussetzungen)
-3. [Software-Installation](#3-software-installation)
-4. [Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
-5. [Statusvariablen und Profile](#5-statusvariablen-und-profile)
-6. [WebFront](#6-webfront)
-7. [PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+Suche nach Omada Controllern im Netzwerk.
 
-### 1. Funktionsumfang
+> [!TIP]
+> Die Discovery ist der einfachste Weg, die [Omada IO](../Omada%20IO/) anzulegen. Danach werden dort nur noch die Zugangsdaten eingetragen.
 
-*
+## Inhaltsverzeichnis <!-- omit in toc -->
 
-### 2. Voraussetzungen
+- [1. Funktionsumfang](#1-funktionsumfang)
+- [2. Voraussetzungen](#2-voraussetzungen)
+- [3. Software-Installation](#3-software-installation)
+- [4. Einrichten der Instanzen in Symcon](#4-einrichten-der-instanzen-in-symcon)
+- [5. Statusvariablen](#5-statusvariablen)
+- [6. Visualisierung](#6-visualisierung)
+- [7. PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+- [8. Aktionen](#8-aktionen)
+- [9. Anhang](#9-anhang)
+  - [1. Changelog](#1-changelog)
+  - [2. Spenden](#2-spenden)
+- [10. Lizenz](#10-lizenz)
 
-- IP-Symcon ab Version 7.1
+## 1. Funktionsumfang
 
-### 3. Software-Installation
+- Sucht Omada Controller (Software-, Hardware-Controller) im lokalen Netz, auf dieselbe Weise wie die Omada-App: Broadcast an UDP-Port 27001, die Antwort des Controllers ist verschlüsselt und wird mit einem bei jeder Suche neu erzeugten Schlüssel gelesen.
+- Zeigt je Controller IP-Adresse, Name, Modell und Version an.
+- Legt die [Omada IO](../Omada%20IO/) an: Adresse (`https://<IP>:<HTTPS-Port>`) und Omada-ID sind vorausgefüllt, dazu ein UDP Socket (Port 5514) für Syslog.
+- Ordnet vorhandene Omada IO Instanzen über die Omada-ID zu (Eigenschaft `Omada-ID` der IO), denn jede Omada-ID ist eindeutig. Weitere Omada IO Instanzen mit derselben oder ohne eingetragene Omada-ID erscheinen rot ohne Zuordnung; antwortet unter ihrer Adresse kein Controller, steht dort `Nicht gefunden`.
 
-* Über den Module Store das 'Omada Discovery'-Modul installieren.
-* Alternativ über das Module Control folgende URL hinzufügen
+Die Suche dauert etwa 2 Sekunden. Die Gerätesuche der Konsole fragt die Discovery höchstens alle 5 Minuten ab.
 
-### 4. Einrichten der Instanzen in IP-Symcon
+## 2. Voraussetzungen
 
- Unter 'Instanz hinzufügen' kann das 'Omada Discovery'-Modul mithilfe des Schnellfilters gefunden werden.  
-	- Weitere Informationen zum Hinzufügen von Instanzen in der [Dokumentation der Instanzen](https://www.symcon.de/service/dokumentation/konzepte/instanzen/#Instanz_hinzufügen)
+- Symcon ab Version 8.1
 
-__Konfigurationsseite__:
+## 3. Software-Installation
 
-Name     | Beschreibung
--------- | ------------------
-         |
-         |
+Siehe [Haupt-README](../README.md#3-software-installation).
 
-### 5. Statusvariablen und Profile
+## 4. Einrichten der Instanzen in Symcon
 
-Die Statusvariablen/Kategorien werden automatisch angelegt. Das Löschen einzelner kann zu Fehlfunktionen führen.
+Die Discovery hat keine Eigenschaften. Die gefundenen Controller erscheinen beim Öffnen der Instanz in der Liste und können dort mit `Erstellen` angelegt werden. Anschließend in der Omada IO die Zugangsdaten eintragen und die Instanz aktivieren.
 
-#### Statusvariablen
+> [!NOTE]
+> Der Controller beantwortet die Suche nur im eigenen Netzsegment (Broadcast). Läuft Symcon in einem anderen Netz, hinter NAT oder in einem Container ohne Host-Netzwerk, findet die Discovery keinen Controller. Die Omada IO wird dann von Hand angelegt.
 
-Name   | Typ     | Beschreibung
------- | ------- | ------------
-       |         |
-       |         |
+## 5. Statusvariablen
 
-#### Profile
+Keine.
 
-Name   | Typ
------- | -------
-       |
-       |
+## 6. Visualisierung
 
-### 6. WebFront
+Keine.
 
-Die Funktionalität, die das Modul im WebFront bietet.
+## 7. PHP-Befehlsreferenz
 
-### 7. PHP-Befehlsreferenz
+Keine.
 
-`boolean OMADA_BeispielFunktion(integer $InstanzID);`
-Erklärung der Funktion.
+## 8. Aktionen
 
-Beispiel:
-`OMADA_BeispielFunktion(12345);`
+**Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**
+
+Diese Instanz hat keine Statusvariablen.
+
+## 9. Anhang
+
+### 1. Changelog
+
+Siehe [Changelog der Library](../README.md#2-changelog).
+
+### 2. Spenden
+
+Schenkungen als Unterstützung für den Autor werden hier akzeptiert:
+
+PayPal:  
+[![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)
+
+Wunschliste:  
+[![Wunschliste](https://img.shields.io/badge/Wunschliste-Amazon-ff69fb.svg)](https://www.amazon.de/hz/wishlist/ls/YU4AI9AQT9F?ref_=wl_share)
+
+## 10. Lizenz
+
+[Custom NC-SA](../LICENSE)

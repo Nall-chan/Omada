@@ -18,7 +18,7 @@ use Omada\Site\Variables;
 
 /**
  * Instanz für eine Site des Omada Controllers.
- * Übersicht (Geräte, freie Ports, PoE), Alarme der letzten 24 h, letztes Ereignis aus Syslog/Webhook
+ * Übersicht (Geräte, freie Ports, PoE), Alarme der letzten 24 h, letztes Ereignis aus dem Syslog
  * und Schalter je SSID. Kachel mit Topologie, SSID-Schaltern und letztem Alarm.
  *
  * @author        Michael Tröger <nall4chan@gmail.com>
@@ -99,7 +99,7 @@ class OmadaSite extends IPSModuleStrict
 
     /**
      * Interne Funktion des SDK.
-     * Geräte-/Client-Liste (für Namen) und Ereignisse aus Syslog/Webhook.
+     * Geräte-/Client-Liste (für Namen) und Ereignisse aus dem Syslog.
      */
     public function ReceiveData(string $JSONString): string
     {
@@ -110,16 +110,16 @@ class OmadaSite extends IPSModuleStrict
                 // Zustand der Geräte in der Topologie sofort nachführen (Topologie selbst kommt mit dem Site-Abruf).
                 $Topology = $this->Topology;
                 if (isset($Topology['nodes'])) {
-                    $this->Topology = SiteData::MergeDevices($Topology, $this->Devices);
+                    $this->Topology = SiteData::MergeDevices($Topology, $this->BufferArray('Devices'));
                     $this->PushTile();
                 }
-                $this->Names = array_merge($this->Names, SiteData::Names($Data[Flow::Data] ?? []));
+                $this->Names = array_merge($this->BufferArray('Names'), SiteData::Names($Data[Flow::Data] ?? []));
                 break;
             case Flow::TypeClients:
-                $this->Names = array_merge($this->Names, SiteData::Names($Data[Flow::Data] ?? []));
+                $this->Names = array_merge($this->BufferArray('Names'), SiteData::Names($Data[Flow::Data] ?? []));
                 break;
             case Flow::TypeEvent:
-                $this->WriteValues(SiteData::EventValues($Data[Flow::Data] ?? [], $this->Names));
+                $this->WriteValues(SiteData::EventValues($Data[Flow::Data] ?? [], $this->BufferArray('Names')));
                 $this->PushTile();
                 // Übersicht kurz nach dem Ereignis aktualisieren.
                 $this->SetTimerInterval(Timer::Update, Timer::EventDelay);
@@ -158,20 +158,20 @@ class OmadaSite extends IPSModuleStrict
             // Ungelöste Alarme zuerst: ihre IDs werden aus der 24-h-Liste herausgenommen.
             [HTTP::GET, $Base . Api::Alerts . '?page=1&pageSize=' . Api::AlertListSize . '&filters.resolved=false&filters.timeStart=' . (($Now - Api::UnresolvedPeriod) * 1000) . '&filters.timeEnd=' . ($Now * 1000), '', function ($Result)
             {
-                $this->AlertList = ['open' => SiteData::AlertList($Result['data'] ?? [], $this->Names), 'recent' => []];
+                $this->AlertList = ['open' => SiteData::AlertList($Result['data'] ?? [], $this->BufferArray('Names')), 'recent' => []];
                 return SiteData::UnresolvedValues($Result);
             }],
             [HTTP::GET, $Base . Api::Alerts . '?page=1&pageSize=' . Api::AlertListSize . '&filters.timeStart=' . (($Now - Api::AlertPeriod) * 1000) . '&filters.timeEnd=' . ($Now * 1000), '', function ($Result)
             {
-                $List = $this->AlertList;
-                $List['recent'] = SiteData::AlertList($Result['data'] ?? [], $this->Names, array_column($List['open'] ?? [], 'id'));
+                $List = $this->BufferArray('AlertList');
+                $List['recent'] = SiteData::AlertList($Result['data'] ?? [], $this->BufferArray('Names'), array_column($List['open'] ?? [], 'id'));
                 $this->AlertList = $List;
-                return SiteData::AlertValues($Result, $this->Names);
+                return SiteData::AlertValues($Result, $this->BufferArray('Names'));
             }],
             [HTTP::GET, $Base . Api::Ssids . '?page=1&pageSize=' . self::SsidPageSize, 'v2', fn ($Result) => SiteData::SsidValues($Result['data'] ?? [])],
             [HTTP::GET, $Base . Api::Topology, 'v2', function ($Result) use ($Base)
             {
-                $this->Topology = SiteData::MergeDevices(SiteData::Topology($Result, []), $this->Devices);
+                $this->Topology = SiteData::MergeDevices(SiteData::Topology($Result, []), $this->BufferArray('Devices'));
                 $this->RefreshTopologyIfIncomplete($Base, $Result);
                 return [];
             }]
@@ -289,5 +289,14 @@ class OmadaSite extends IPSModuleStrict
         }
         $this->SendDebug('Topology refresh', 'requested', 0);
         $this->SetTimerInterval(Timer::Update, Timer::TopologyRefreshDelay);
+    }
+
+    /**
+     * Liest einen Puffer als Liste. Während eines Modul-Reloads kann ein Timer laufen, bevor der Puffer gesetzt ist (dann false).
+     */
+    private function BufferArray(string $Name): array
+    {
+        $Value = $this->{$Name};
+        return is_array($Value) ? $Value : [];
     }
 }

@@ -32,7 +32,7 @@ class OmadaConfigurator extends IPSModuleStrict
     /**
      * Module der Geräte-Instanzen, deren Instanzen über SiteId + MAC zugeordnet werden.
      */
-    private const DeviceModules = [GUID::DeviceAP, GUID::DeviceSwitch, GUID::DeviceSwitchEs];
+    private const DeviceModules = [GUID::DeviceAP, GUID::DeviceSwitch, GUID::DeviceSwitchEs, GUID::DeviceGateway];
 
     /**
      * Anzeigenamen der Gerätetypen aus der Geräteliste.
@@ -100,7 +100,7 @@ class OmadaConfigurator extends IPSModuleStrict
                     'status'  => $this->Translate(\Omada\Api\Protocol::DeviceStatus[\Omada\Api\Protocol::EffectiveStatus($Device['status'] ?? null, $Device['detailStatus'] ?? null) ?? -1] ?? 'Unknown')
                 ];
                 if ($ModuleId === '') {
-                    // Gerätetyp ohne eigenes Modul (z.B. Gateway): nur anzeigen.
+                    // Gerätetyp ohne eigenes Modul (z.B. OLT): nur anzeigen.
                     $Values[] = array_merge($Row, ['instanceID' => 0]);
                     continue;
                 }
@@ -200,6 +200,8 @@ class OmadaConfigurator extends IPSModuleStrict
             case 'switch':
                 // Agile Series Switches nutzen eigene Pfade der API.
                 return (($Device['subtype'] ?? '') === 'es') ? GUID::DeviceSwitchEs : GUID::DeviceSwitch;
+            case 'gateway':
+                return GUID::DeviceGateway;
         }
         return '';
     }
