@@ -399,9 +399,11 @@ namespace Omada\Site
         }
 
         /**
-         * Prüft, ob die Topologie Geräte mit Uplink enthält, zu denen keine Kante führt.
-         * Live (2026-12-02): Nach einem kurzen Switch-Ausfall fehlten die Kanten Fremd-Switch → APs eine Zeit lang,
-         * die APs hatten aber weiterhin wiredUpLink; nach Aufruf der Topologie in der Controller-Oberfläche waren sie wieder da.
+         * Prüft, ob die Topologie unvollständig ist: ein Gerät mit Uplink, zu dem keine Kante führt,
+         * oder mehr als ein Wurzelknoten (Knoten ohne eingehende Kante; der Baum zerfällt).
+         * Live (2026-12-02): Nach kurzen Switch-Ausfällen fehlten Kanten (Fremd-Switch → APs, Wurzel-Switch → Fremd-Switch),
+         * eine Kante zeigte in falscher Richtung (AP → Fremd-Switch), der Controller-Knoten fehlte.
+         * Nach Aufruf der Topologie in der Controller-Oberfläche war sie wieder vollständig.
          *
          * @param array $Result Feld result von GET topology (api-version v2)
          */
@@ -411,9 +413,13 @@ namespace Omada\Site
             foreach ($Result['topologyEdges'] ?? [] as $Edge) {
                 $Down[strtoupper((string) ($Edge['downLinkMac'] ?? ''))] = true;
             }
+            $Roots = 0;
             foreach ($Result['topologyNodes'] ?? [] as $Node) {
                 $Mac = strtoupper((string) ($Node['mac'] ?? ''));
-                if (($Mac !== '') && (isset($Node['wiredUpLink']) || isset($Node['wirelessUpLink'])) && !isset($Down[$Mac])) {
+                if (($Mac === '') || isset($Down[$Mac])) {
+                    continue;
+                }
+                if (isset($Node['wiredUpLink']) || isset($Node['wirelessUpLink']) || (++$Roots > 1)) {
                     return true;
                 }
             }

@@ -121,6 +121,23 @@ class OmadaSiteLibTest extends TestCase
         $Result['topologyEdges'][] = ['upLinkMac' => 'B8-83-03-00-00-02', 'downLinkMac' => '20-23-51-00-00-04'];
         $this->assertFalse(SiteData::HasMissingUplink($Result));
         $this->assertFalse(SiteData::HasMissingUplink([]));
+        // Live-Fall 2: Baum zerfallen (zwei Wurzeln ohne Uplink-Angabe, Kante in falscher Richtung)
+        $Split = [
+            'topologyNodes' => [
+                ['mac' => 'A8-29-48-00-00-01', 'type' => 'switch'],
+                ['mac' => 'B8-83-03-00-00-02', 'type' => 'other'],
+                ['mac' => '20-23-51-00-00-04', 'type' => 'ap']
+            ],
+            'topologyEdges' => [
+                ['upLinkMac' => '20-23-51-00-00-04', 'downLinkMac' => 'B8-83-03-00-00-02']
+            ]
+        ];
+        $this->assertTrue(SiteData::HasMissingUplink($Split));
+        $Split['topologyEdges'] = [
+            ['upLinkMac' => 'A8-29-48-00-00-01', 'downLinkMac' => 'B8-83-03-00-00-02'],
+            ['upLinkMac' => 'B8-83-03-00-00-02', 'downLinkMac' => '20-23-51-00-00-04']
+        ];
+        $this->assertFalse(SiteData::HasMissingUplink($Split));
     }
 
     public function testTopology(): void
