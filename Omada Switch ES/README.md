@@ -76,6 +76,10 @@ Alternativ kann die Instanz unter `Instanz hinzufügen` über den Hersteller `TP
 | Site-ID                                                   | SiteId         | string  |              | ID der Site im Omada Controller (trägt der Konfigurator ein)                                                      |
 | MAC-Adresse des Geräts                                    | MAC            | string  |              | MAC-Adresse des Switches, z. B. `AA-BB-CC-DD-EE-FF` (Trennzeichen `-` oder `:`)                                   |
 | Empfangs- und Senderate je Port als Variablen             | PortTraffic    | boolean | false        | Legt je Port zusätzlich Variablen für Empfangs- und Senderate an                                                  |
+| Link je Port als Variablen | PortLink | boolean | false | Variable `Port n Verbindung` je Port |
+| PoE-Leistung je Port als Variablen | PortPoe | boolean | false | Variable `Port n PoE-Leistung` je PoE-Port |
+| Schalter „Port aktiv“ je Port als Variablen | PortSwitch | boolean | false | Schaltbare Variable `Port n aktiv` je Port |
+| Schalter „PoE“ je Port als Variablen | PortPoeSwitch | boolean | false | Schaltbare Variable `Port n PoE` je PoE-Port |
 | Geschützte Ports (nicht abschaltbar, z. B. Uplink: 8, 10) | ProtectedPorts | string  |              | Portnummern, die sich nicht deaktivieren lassen, getrennt durch Komma, Semikolon oder Leerzeichen (z. B. `8, 10`) |
 
 Fehlen Site-ID oder MAC-Adresse, bleibt die Instanz inaktiv (Status `104`).
@@ -100,6 +104,10 @@ IPS_ApplyChanges(12345);
 | Ortung aus        | Beendet die Ortung                              |
 | Gerät neu starten | Startet den Switch neu (mit Sicherheitsabfrage) |
 | Testdaten sammeln | Stellt die anonymisierten Rohdaten des Geräts als JSON-Datei zum Download bereit, z. B. für Fehlermeldungen im Forum (`OMADA_CollectTestData($id)`). |
+| Firmware-Update starten | Startet nach einer Sicherheitsabfrage das Online-Update auf die neueste Firmware (`OMADA_StartFirmwareUpdate($id)`). |
+
+> [!WARNING]
+> Die Portvariablen werden nur für die gewählten Optionen angelegt (ein 24-Port-Switch erzeugt sonst bis zu 144 Variablen). Das Abwählen einer Option löscht ihre Variablen samt Archivdaten. Die Kachel zeigt alle Portwerte und Schalter auch ohne Variablen.
 
 ## 5. Statusvariablen
 
@@ -112,6 +120,8 @@ Die Statusvariablen werden automatisch angelegt, sobald der Controller den jewei
 | Speicherauslastung     | MemUtil            | integer | Speicherauslastung in %                                                                                                                                                |
 | Läuft seit             | RunningSince       | integer | Zeitpunkt des letzten Starts (Datum/Uhrzeit)                                                                                                                           |
 | Firmwareversion        | Firmware           | string  | Firmwareversion des Switches                                                                                                                                           |
+| Neueste Firmware | `FirmwareLatest` | string | Neueste Firmware laut Controller (Abfrage alle 5 Minuten). |
+| Firmware-Update verfügbar | `FirmwareUpdate` | boolean | `Ja`, wenn die neueste Firmware von der installierten abweicht. |
 | IP-Adresse             | IPAddress          | string  | IP-Adresse des Switches                                                                                                                                                |
 | Verbundene Clients     | Clients            | integer | Anzahl der Online-Clients, die der Controller an diesem Switch führt                                                                                                   |
 | Ortung                 | Locate             | boolean | Ortung (blinkende LED) ein/aus, bedienbar                                                                                                                              |
@@ -147,6 +157,8 @@ Die Instanz bringt eine eigene Kachel mit (ab Symcon 9.1 auch maximiert als Voll
 Ein Klick auf einen Port (in der Frontansicht oder in der Portliste) öffnet das Port-Fenster mit Link, Portzustand und PoE. Dort gibt es getrennte Schaltflächen „Port deaktivieren“/„Port aktivieren“ und „PoE ausschalten“/„PoE einschalten“, jeweils mit Sicherheitsabfrage. An geschützten Ports ist „Port deaktivieren“ gesperrt und mit einem Schloss-Hinweis versehen.
 
 Die Portnamen stammen aus der Konfiguration des Controllers. Ports ohne eigenen Namen erscheinen als „Port n“.
+
+Im Port-Fenster gibt es an PoE-Ports zusätzlich `PoE neu starten` (mit Sicherheitsabfrage, nicht an geschützten Ports). Ist ein Firmware-Update verfügbar, zeigt die große Stufe die Schaltfläche `Firmware aktualisieren`.
 
 ### WebFront Visualisierung
 
@@ -238,10 +250,46 @@ Sammelt die Rohdaten aller Endpunkte, die das Modul für dieses Gerät auswertet
 echo OMADA_CollectTestData(12345);
 ```
 
+### PoE eines Ports neu starten
+
+```php
+bool OMADA_RecoverPoe(integer $InstanzID, integer $Port);
+```
+
+Schaltet die PoE-Versorgung des Ports kurz ab und wieder ein, z. B. um eine hängende Kamera oder einen Access Point neu zu starten. `$Port` ist die Portnummer am Switch. Nur für PoE-Ports; geschützte Ports (Controller-Port und Eigenschaft `Geschützte Ports`) werden abgewiesen. Anders als `PoE aus/ein` ändert der Neustart die Port-Einstellungen am Controller nicht. Rückgabe `true`, wenn der Switch den Neustart bestätigt hat.
+
+```php
+OMADA_RecoverPoe(12345, 4);
+```
+
+### Firmware-Update starten
+
+```php
+bool OMADA_StartFirmwareUpdate(integer $InstanzID);
+```
+
+Startet das Online-Update auf die neueste Firmware aus der Cloud des Herstellers. Das Gerät startet dabei neu und ist einige Minuten nicht erreichbar; der Verbindungszustand zeigt währenddessen `Firmware-Update`. Ob ein Update verfügbar ist, zeigt die Variable `Firmware-Update verfügbar`. Rückgabe `true`, wenn der Controller den Befehl angenommen hat (z. B. Fehler `Die Firmware ist bereits aktuell.`).
+
+```php
+OMADA_StartFirmwareUpdate(12345);
+```
+
+> [!NOTE]
+> Das Starten des Updates wurde noch nicht live getestet; die Anzeige der verfügbaren Firmware schon.
+
 ## 8. Aktionen
 
 **Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**
 
+Zusätzlich bringt die Library eigene Aktionen für Ereignisse, Ablaufpläne und den Skript-Editor mit (Kategorie der Instanz):
+
+- `Gerät neu starten`
+- `Gerät orten` (an/aus)
+- `Firmware-Update starten`
+- `LED einstellen`
+- `Switch-Port aktivieren oder deaktivieren` (Port, an/aus)
+- `PoE eines Ports schalten` (Port, an/aus)
+- `PoE eines Ports neu starten` (Port)
 ## 9. Anhang
 
 ### 1. Changelog

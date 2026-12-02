@@ -51,7 +51,13 @@
             "Isolated": "Isoliert",
             "Rebooting": "Neustart",
             "Upgrading": "Firmware-Update",
-            "Provisioning": "Wird eingerichtet"
+            "Provisioning": "Wird eingerichtet",
+            "Network health": "Netzwerk-Gesundheit",
+            "Device health": "Geräte-Gesundheit",
+            "Client health": "Client-Gesundheit",
+            "Wi-Fi health": "WLAN-Gesundheit",
+            "WAN health": "WAN-Gesundheit",
+            "Health": "Gesundheit"
         }
     }
 }

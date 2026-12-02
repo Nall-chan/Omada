@@ -78,7 +78,7 @@ class OmadaGateway extends \Omada\OmadaDevice
      */
     protected function TestDataRequests(): array
     {
-        return [
+        return array_merge(parent::TestDataRequests(), [
             'gateway'     => ['gateways/%s', ''],
             'wanStatus'   => [DeviceConfig::GatewayWanStatus, ''],
             'ports'       => ['gateways/%s/ports', ''],
@@ -88,7 +88,15 @@ class OmadaGateway extends \Omada\OmadaDevice
             'overview'    => ['gateways/overview', ''],
             'ispLoad'     => ['dashboard/gateway/isp/load', 'v2'],
             'speedTest'   => ['gateways/%s/speed-test-result', '']
-        ];
+        ]);
+    }
+
+    /**
+     * Health-Details des Gateways.
+     */
+    protected function HealthPath(): string
+    {
+        return DeviceConfig::HealthGateway;
     }
 
     /**

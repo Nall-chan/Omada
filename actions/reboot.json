@@ -1,0 +1,29 @@
+{
+    "id": "{5A4CC681-748F-CEC5-645B-51EDD2B60DC7}",
+    "caption": "Reboot device",
+    "form": [],
+    "action": "OMADA_Reboot($_IPS['TARGET']);",
+    "restrictions": {
+        "objectType": [
+            1
+        ],
+        "moduleID": [
+            "{B2DEEBE5-6C9A-0670-D140-FCE85057B1C2}",
+            "{DCC8CDD7-7DB3-4901-A220-887CD79A33C4}",
+            "{2E8E4A0D-8A60-4D85-8C92-1F34A611BFEC}",
+            "{E0E191D9-4950-4579-AFA9-2F650830A7A4}"
+        ],
+        "includeEnvironments": [
+            "Default",
+            "TestCommands"
+        ]
+    },
+    "description": "Reboots the Omada device.",
+    "locale": {
+        "de": {
+            "Reboot device": "Gerät neu starten",
+            "Reboots the Omada device.": "Startet das Omada-Gerät neu."
+        }
+    },
+    "category": "target"
+}

@@ -1,0 +1,29 @@
+{
+    "id": "{81247335-0304-DB9A-9FA2-A961270BFD79}",
+    "caption": "Start firmware update",
+    "form": [],
+    "action": "OMADA_StartFirmwareUpdate($_IPS['TARGET']);",
+    "restrictions": {
+        "objectType": [
+            1
+        ],
+        "moduleID": [
+            "{B2DEEBE5-6C9A-0670-D140-FCE85057B1C2}",
+            "{DCC8CDD7-7DB3-4901-A220-887CD79A33C4}",
+            "{2E8E4A0D-8A60-4D85-8C92-1F34A611BFEC}",
+            "{E0E191D9-4950-4579-AFA9-2F650830A7A4}"
+        ],
+        "includeEnvironments": [
+            "Default",
+            "TestCommands"
+        ]
+    },
+    "description": "Updates the device to the latest firmware. The device restarts.",
+    "locale": {
+        "de": {
+            "Start firmware update": "Firmware-Update starten",
+            "Updates the device to the latest firmware. The device restarts.": "Aktualisiert das Gerät auf die neueste Firmware. Das Gerät startet neu."
+        }
+    },
+    "category": "target"
+}

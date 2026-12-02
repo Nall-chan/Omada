@@ -25,6 +25,12 @@ namespace Omada\Tile
 
         /** Gerät neu starten (Schaltfläche mit Sicherheitsabfrage in der Kachel). */
         public const Reboot = 'TileReboot';
+
+        /** Firmware-Update starten (Schaltfläche mit Sicherheitsabfrage). */
+        public const FirmwareUpdate = 'TileFirmwareUpdate';
+
+        /** PoE eines Ports neu starten (Wert = Port). */
+        public const PoeRecovery = 'TilePoeRecovery';
     }
 
     /**

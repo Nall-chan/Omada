@@ -1,0 +1,53 @@
+{
+    "id": "{B4905FBA-061D-3151-D722-4CAD71471C31}",
+    "caption": "Switch PoE of a port",
+    "form": [
+        {
+            "type": "NumberSpinner",
+            "name": "PORT",
+            "caption": "Port",
+            "minimum": 1,
+            "value": 1
+        },
+        {
+            "type": "Select",
+            "name": "ENABLE",
+            "caption": "PoE",
+            "options": [
+                {
+                    "caption": "On",
+                    "value": true
+                },
+                {
+                    "caption": "Off",
+                    "value": false
+                }
+            ],
+            "value": true
+        }
+    ],
+    "action": "OMADA_SetPortPoe($_IPS['TARGET'], $_IPS['PORT'], $_IPS['ENABLE']);",
+    "restrictions": {
+        "objectType": [
+            1
+        ],
+        "moduleID": [
+            "{DCC8CDD7-7DB3-4901-A220-887CD79A33C4}",
+            "{2E8E4A0D-8A60-4D85-8C92-1F34A611BFEC}"
+        ],
+        "includeEnvironments": [
+            "Default",
+            "TestCommands"
+        ]
+    },
+    "format": "PoE port {PORT}: {ENABLE, select, true {on} other {off}}",
+    "locale": {
+        "de": {
+            "Switch PoE of a port": "PoE eines Ports schalten",
+            "On": "An",
+            "Off": "Aus",
+            "PoE port {PORT}: {ENABLE, select, true {on} other {off}}": "PoE Port {PORT}: {ENABLE, select, true {an} other {aus}}"
+        }
+    },
+    "category": "target"
+}

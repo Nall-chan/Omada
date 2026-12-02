@@ -1,0 +1,54 @@
+{
+    "id": "{961E191C-9F07-2085-1D4E-9320ADF75567}",
+    "caption": "Enable or disable switch port",
+    "form": [
+        {
+            "type": "NumberSpinner",
+            "name": "PORT",
+            "caption": "Port",
+            "minimum": 1,
+            "value": 1
+        },
+        {
+            "type": "Select",
+            "name": "ENABLE",
+            "caption": "Port active",
+            "options": [
+                {
+                    "caption": "On",
+                    "value": true
+                },
+                {
+                    "caption": "Off",
+                    "value": false
+                }
+            ],
+            "value": true
+        }
+    ],
+    "action": "OMADA_SetPortEnabled($_IPS['TARGET'], $_IPS['PORT'], $_IPS['ENABLE']);",
+    "restrictions": {
+        "objectType": [
+            1
+        ],
+        "moduleID": [
+            "{DCC8CDD7-7DB3-4901-A220-887CD79A33C4}",
+            "{2E8E4A0D-8A60-4D85-8C92-1F34A611BFEC}"
+        ],
+        "includeEnvironments": [
+            "Default",
+            "TestCommands"
+        ]
+    },
+    "format": "Port {PORT}: {ENABLE, select, true {enable} other {disable}}",
+    "locale": {
+        "de": {
+            "Enable or disable switch port": "Switch-Port aktivieren oder deaktivieren",
+            "Port active": "Port aktiv",
+            "On": "An",
+            "Off": "Aus",
+            "Port {PORT}: {ENABLE, select, true {enable} other {disable}}": "Port {PORT}: {ENABLE, select, true {aktivieren} other {deaktivieren}}"
+        }
+    },
+    "category": "target"
+}

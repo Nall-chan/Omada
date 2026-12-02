@@ -182,8 +182,11 @@ namespace Omada\Api
             -1007  => 'The access has no permission for this function. Check the role of the Open API credential.',
             -1600  => 'Unsupported request path or API version.',
             -33004 => 'The site is busy, please try again later.',
+            -39020 => 'No device is ready for the update.',
+            -39026 => 'The firmware is already up to date.',
             -39050 => 'This device does not exist.',
             -39501 => 'This gateway does not exist.',
+            -39700 => 'The switch does not exist.',
             -39701 => 'Port does not exist.',
             -39737 => 'The port profile override must be enabled first.',
             -39747 => 'This switch does not support PoE.',
@@ -540,6 +543,7 @@ namespace Omada\Clients
     {
         public const SiteId = 'SiteId';
         public const Tracked = 'Tracked';
+        public const ClientDetails = 'ClientDetails';
     }
 
     /**
@@ -645,6 +649,88 @@ namespace Omada\Clients
     /**
      * Anwesenheit einzelner Clients.
      */
+    /**
+     * Details der überwachten Clients (Option ClientDetails): verbunden mit, Signal, online seit.
+     * Quelle ist die Online-Liste aus dem Polling der IO (keine zusätzlichen Abfragen).
+     */
+    class ClientDetails
+    {
+        public const Connection = 'ClientConnection';
+        public const Signal = 'ClientSignal';
+        public const OnlineSince = 'ClientOnlineSince';
+
+        /** Erste Position der Detailvariablen (je Client drei Positionen). */
+        public const Position = 1000;
+
+        /** Sprünge der Startzeit unter diesem Wert ignorieren (uptime und Abfragezeit weichen ab). */
+        public const SinceTolerance = 120;
+
+        /**
+         * Idents der Detailvariablen eines Clients.
+         *
+         * @return string[] [Connection, Signal, OnlineSince]
+         */
+        public static function Idents(string $Mac): array
+        {
+            $Mac = str_replace('-', '', Presence::NormalizeMac($Mac));
+            return [self::Connection . $Mac, self::Signal . $Mac, self::OnlineSince . $Mac];
+        }
+
+        /**
+         * Prüft, ob ein Ident zu den Detailvariablen gehört.
+         */
+        public static function IsDetailIdent(string $Ident): bool
+        {
+            return str_starts_with($Ident, self::Connection) || str_starts_with($Ident, self::Signal) || str_starts_with($Ident, self::OnlineSince);
+        }
+
+        /**
+         * Details der gesuchten Clients, die online sind.
+         *
+         * @param array $Clients Liste aus GET sites/{siteId}/clients
+         * @param array $Macs    gesuchte MACs (AA-BB-CC-DD-EE-FF)
+         * @param int   $Now     aktuelle Zeit (für online seit = Now - uptime)
+         *
+         * @return array MAC => [wireless, device, port, ssid, band, rssi (dBm|null), since (Zeitstempel|null)]
+         */
+        public static function Values(array $Clients, array $Macs, int $Now): array
+        {
+            $Result = [];
+            foreach (ClientList::Online($Clients) as $Client) {
+                if (!in_array($Client['mac'], $Macs, true)) {
+                    continue;
+                }
+                $Result[$Client['mac']] = [
+                    'wireless' => $Client['wireless'],
+                    'device'   => $Client['device'],
+                    'port'     => $Client['port'],
+                    'ssid'     => $Client['ssid'],
+                    'band'     => $Client['band'],
+                    'rssi'     => $Client['rssi'],
+                    'since'    => ($Client['uptime'] !== null) ? $Now - $Client['uptime'] : null
+                ];
+            }
+            return $Result;
+        }
+
+        /**
+         * Text „verbunden mit“: WLAN „AP · SSID · Band“, LAN „Switch · Port n“.
+         *
+         * @param string $PortText übersetztes „Port %d“
+         */
+        public static function ConnectionText(array $Details, string $PortText): string
+        {
+            if ($Details['wireless']) {
+                return implode(' · ', array_filter([$Details['device'], $Details['ssid'], $Details['band']], fn ($Part) => $Part !== ''));
+            }
+            $Parts = array_filter([$Details['device']], fn ($Part) => $Part !== '');
+            if ($Details['port'] !== null) {
+                $Parts[] = sprintf($PortText, $Details['port']);
+            }
+            return implode(' · ', $Parts);
+        }
+    }
+
     class Presence
     {
         /** Ident-Präfix der Anwesenheitsvariablen (Ident = Präfix + MAC ohne Trennzeichen). */

@@ -25,7 +25,7 @@ class OmadaAP extends \Omada\OmadaDevice
     use \Omada\Tile;
 
     /** Texte des Kachel-Skripts (libs/tile/ap.js). */
-    private const TileTexts = ['Clients', 'CPU', 'Memory', 'Upload', 'Download', 'Utilization', 'LED', 'Off', 'On', 'Site setting', 'Locate', 'Reboot', 'Reboot the access point?', 'No clients', 'Guest', 'No data yet'];
+    private const TileTexts = ['Clients', 'CPU', 'Memory', 'Upload', 'Download', 'Utilization', 'LED', 'Off', 'On', 'Site setting', 'Locate', 'Reboot', 'Reboot the access point?', 'No clients', 'Guest', 'No data yet', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.'];
 
     /**
      * Interne Funktion des SDK.
@@ -81,6 +81,7 @@ class OmadaAP extends \Omada\OmadaDevice
             'download' => $this->OwnValue(Variables::DownloadRate),
             'led'      => $this->TileVariable(Variables::Led),
             'locate'   => $this->TileVariable(Variables::Locate),
+            'firmware' => $this->TileFirmware(),
             'bands'    => $Bands,
             'list'     => $this->ApClients
         ];

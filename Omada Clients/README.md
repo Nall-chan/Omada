@@ -24,6 +24,7 @@ Instanz für die Clients einer Site des Omada Controllers: Anzahl der verbundene
 - [5. Statusvariablen](#5-statusvariablen)
   - [Zähler](#zähler)
   - [Anwesenheit](#anwesenheit)
+  - [Details](#details)
 - [6. Visualisierung](#6-visualisierung)
   - [Kachel Visualisierung](#kachel-visualisierung)
   - [WebFront Visualisierung](#webfront-visualisierung)
@@ -72,6 +73,7 @@ Weitere Informationen zum Hinzufügen von Instanzen in der [Dokumentation der In
 | ----------- | --------- | ------ | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | Site-ID     | `SiteId`  | string | `''`         | ID der Site im Omada Controller (wird vom Konfigurator eingetragen). Leer = Instanz inaktiv.                     |
 | Anwesenheit | `Tracked` | string | `[]`         | Liste der Clients mit Haken für die Anwesenheit (JSON, siehe [Anwesenheit einrichten](#anwesenheit-einrichten)). |
+| Details der markierten Clients als Variablen | `ClientDetails` | boolean | `false` | Legt je markiertem Client drei weitere Variablen an (siehe [Details](#details)). |
 
 ### Anwesenheit einrichten
 
@@ -138,6 +140,18 @@ Ablauf der Aktualisierung:
 
 - **Anwesend:** sofort, sobald der Controller per Syslog meldet, dass der Client online gegangen ist; sonst beim nächsten Abfragezyklus der Omada IO.
 - **Abwesend:** über die Abfrage, die die Omada IO etwa 2 Sekunden nach einem Ereignis des Controllers startet, bzw. beim nächsten Abfragezyklus. Die Meldung „offline“ allein setzt die Anwesenheit nicht zurück, da ein WLAN-Client beim Wechsel des Access Points (Roaming) kurz als getrennt gemeldet wird.
+
+### Details
+
+Mit der Eigenschaft `ClientDetails` legt die Instanz je markiertem Client zusätzlich an:
+
+| Name | Ident | Typ | Beschreibung |
+| --- | --- | --- | --- |
+| \<Name\>: verbunden mit | `ClientConnection<MAC>` | string | WLAN: `AP · SSID · Band`, LAN: `Switch · Port n`; `Offline`, solange der Client nicht verbunden ist. |
+| \<Name\>: Signal | `ClientSignal<MAC>` | integer | Empfangsstärke in dBm (nur WLAN). |
+| \<Name\>: online seit | `ClientOnlineSince<MAC>` | integer | Zeitpunkt der aktuellen Verbindung. |
+
+Die Werte kommen aus derselben Client-Liste wie die Anwesenheit, zusätzliche Abfragen am Controller entstehen nicht. Signal und Zeitpunkt behalten ihren letzten Wert, solange der Client offline ist. Abwählen der Option oder des Clients löscht seine Detail-Variablen.
 
 ## 6. Visualisierung
 
@@ -234,6 +248,9 @@ OMADA_UpdateBlockedClients(12345);
 
 Die Statusvariablen dieser Instanz sind nicht bedienbar. Sperren, Entsperren und Neu verbinden stehen über die Kachel und die [PHP-Befehle](#7-php-befehlsreferenz) zur Verfügung.
 
+Zusätzlich bringt die Library eigene Aktionen für Ereignisse, Ablaufpläne und den Skript-Editor mit (Kategorie der Instanz):
+
+- `Client sperren, entsperren oder neu verbinden` (MAC, Befehl)
 ## 9. Anhang
 
 ### 1. Changelog

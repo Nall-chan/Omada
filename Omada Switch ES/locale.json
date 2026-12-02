@@ -101,7 +101,25 @@
             "Online": "Online",
             "Offline": "Offline",
             "This device has no LED setting.": "Dieses Gerät hat keine LED-Einstellung.",
-            "Collect test data": "Testdaten sammeln"
+            "Collect test data": "Testdaten sammeln",
+            "Latest firmware": "Neueste Firmware",
+            "Firmware update available": "Firmware-Update verfügbar",
+            "No": "Nein",
+            "Yes": "Ja",
+            "Start firmware update": "Firmware-Update starten",
+            "Start the firmware update? The device restarts and is unavailable for a few minutes.": "Firmware-Update starten? Das Gerät startet neu und ist einige Minuten nicht erreichbar.",
+            "Firmware update available: %s": "Firmware-Update verfügbar: %s",
+            "Update firmware": "Firmware aktualisieren",
+            "Update the firmware to %s? The device restarts and is unavailable for a few minutes.": "Firmware auf %s aktualisieren? Das Gerät startet neu und ist einige Minuten nicht erreichbar.",
+            "Link per port as variables": "Link je Port als Variablen",
+            "PoE power per port as variables": "PoE-Leistung je Port als Variablen",
+            "Switch \"Port active\" per port as variables": "Schalter „Port aktiv“ je Port als Variablen",
+            "Switch \"PoE\" per port as variables": "Schalter „PoE“ je Port als Variablen",
+            "Unticking an option deletes its variables including their archive data. The tile shows all port values without variables.": "Das Abwählen einer Option löscht ihre Variablen samt Archivdaten. Die Kachel zeigt alle Portwerte auch ohne Variablen.",
+            "Restart PoE": "PoE neu starten",
+            "Restart PoE at port %d (%s)? The connected device is switched off briefly.": "PoE an Port %d (%s) neu starten? Das angeschlossene Gerät wird kurz ausgeschaltet.",
+            "PoE restart failed at port %d: %s": "PoE-Neustart an Port %d fehlgeschlagen: %s",
+            "Port %d is protected.": "Port %d ist geschützt."
         }
     }
 }

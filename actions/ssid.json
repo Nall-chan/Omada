@@ -1,0 +1,41 @@
+{
+    "id": "{4BE426FD-1850-3CB4-DB4F-93BB9A096B5D}",
+    "caption": "Switch WLAN (SSID)",
+    "form": [
+        "$Options = [];",
+        "foreach (IPS_GetChildrenIDs($_IPS['TARGET']) as $Child) {",
+        "    $Ident = IPS_GetObject($Child)['ObjectIdent'];",
+        "    if (str_starts_with($Ident, 'Ssid')) {",
+        "        $Options[] = ['caption' => IPS_GetName($Child), 'value' => substr($Ident, 4)];",
+        "    }",
+        "}",
+        "return [",
+        "    ['type' => 'Select', 'name' => 'SSID', 'caption' => 'WLAN', 'options' => $Options, 'value' => $_IPS['SSID'] ?? ($Options[0]['value'] ?? '')],",
+        "    ['type' => 'Select', 'name' => 'ENABLE', 'caption' => 'State', 'options' => [['caption' => 'On', 'value' => true], ['caption' => 'Off', 'value' => false]], 'value' => $_IPS['ENABLE'] ?? true]",
+        "];"
+    ],
+    "action": "OMADA_SetSsidEnabled($_IPS['TARGET'], $_IPS['SSID'], $_IPS['ENABLE']);",
+    "restrictions": {
+        "objectType": [
+            1
+        ],
+        "moduleID": [
+            "{4A7755CB-D758-0FBB-D8BE-98842C9F03F8}"
+        ],
+        "includeEnvironments": [
+            "Default",
+            "TestCommands"
+        ]
+    },
+    "format": "WLAN {ENABLE, select, true {on} other {off}}",
+    "locale": {
+        "de": {
+            "Switch WLAN (SSID)": "WLAN (SSID) schalten",
+            "State": "Zustand",
+            "On": "An",
+            "Off": "Aus",
+            "WLAN {ENABLE, select, true {on} other {off}}": "WLAN {ENABLE, select, true {an} other {aus}}"
+        }
+    },
+    "category": "target"
+}

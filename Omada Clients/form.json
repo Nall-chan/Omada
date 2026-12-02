@@ -56,6 +56,15 @@
                 }
             ],
             "values": []
+        },
+        {
+            "name": "ClientDetails",
+            "type": "CheckBox",
+            "caption": "Details of the checked clients as variables (connected to, signal, online since)"
+        },
+        {
+            "type": "Label",
+            "caption": "Unticking deletes the detail variables of all clients."
         }
     ],
     "actions": [

@@ -18,6 +18,7 @@ Instanz für eine Site des Omada Controllers: Übersicht über die Geräte der S
 - [3. Software-Installation](#3-software-installation)
 - [4. Einrichten der Instanzen in Symcon](#4-einrichten-der-instanzen-in-symcon)
 - [5. Statusvariablen](#5-statusvariablen)
+  - [Gesundheit](#gesundheit)
 - [6. Visualisierung](#6-visualisierung)
   - [Kachel Visualisierung](#kachel-visualisierung)
   - [WebFront Visualisierung](#webfront-visualisierung)
@@ -115,6 +116,18 @@ Die Texte der Alarme kommen vom Controller und sind englisch. Die Instanz ersetz
 
 Die Schalter der SSIDs werden nach den übrigen Variablen in der Reihenfolge einsortiert, in der der Controller die SSIDs liefert. Der Name der Variable wird beim Anlegen aus dem Namen der SSID gebildet und danach nicht mehr verändert.
 
+### Gesundheit
+
+| Name | Ident | Typ | Beschreibung |
+| --- | --- | --- | --- |
+| Netzwerk-Gesundheit | `HealthSite` | integer | Gesundheitsfaktor der Site (0–100), derselbe Wert wie „Gesundheitsfaktor“ in den Insights des Controllers. |
+| Geräte-Gesundheit | `HealthDevices` | integer | Gesundheitsfaktor der Geräte |
+| Client-Gesundheit | `HealthClients` | integer | Gesundheitsfaktor der Clients |
+| WLAN-Gesundheit | `HealthWifi` | integer | Gesundheitsfaktor des WLAN |
+| WAN-Gesundheit | `HealthWan` | integer | Gesundheitsfaktor des WAN (nur mit Gateway) |
+
+Die Werte beziehen sich auf die letzten 24 Stunden und werden höchstens alle 5 Minuten abgefragt. Farben: rot unter 60, orange unter 80, sonst grün. Bewertet der Controller einen Bereich nicht, entsteht keine Variable.
+
 ## 6. Visualisierung
 
 ### Kachel Visualisierung
@@ -148,6 +161,8 @@ Die Kachel passt ihren Inhalt an die Größe an:
 Das Alarm-Kennzeichen in der Kopfzeile zeigt die Anzahl der ungelösten Alarme in Rot. Gibt es keine ungelösten Alarme, zeigt es grau die Anzahl der Alarme der letzten 24 Stunden; ohne Alarme entfällt es. Ein Klick auf das Kennzeichen oder auf die Zeile mit dem letzten Alarm öffnet das Alarmfenster mit den ungelösten Alarmen und getrennt davon den gelösten Alarmen der letzten 24 Stunden (je bis zu 20 Einträge).
 
 Die SSID-Schalter (ab Größenstufe Breit) schalten das jeweilige WLAN nach einer Sicherheitsabfrage ein oder aus. Ist die Aktion der Variable deaktiviert, ist auch der Schalter in der Kachel gesperrt.
+
+Die Kopfzeile zeigt zusätzlich die Netzwerk-Gesundheit als farbiges Kennzeichen; ein Klick darauf öffnet ein Fenster mit allen Gesundheitsfaktoren.
 
 ### WebFront Visualisierung
 
@@ -191,6 +206,9 @@ OMADA_SetSsidEnabled(12345, '0123456789abcdef01234567', false);
 
 Bedienbar sind die Schalter der SSIDs (`WLAN <SSID-Name>`).
 
+Zusätzlich bringt die Library eigene Aktionen für Ereignisse, Ablaufpläne und den Skript-Editor mit (Kategorie der Instanz):
+
+- `WLAN (SSID) schalten` (Auswahl der SSID, an/aus)
 ## 9. Anhang
 
 ### 1. Changelog

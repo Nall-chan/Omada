@@ -19,9 +19,33 @@
             ]
         },
         {
+            "name": "PortLink",
+            "type": "CheckBox",
+            "caption": "Link per port as variables"
+        },
+        {
+            "name": "PortPoe",
+            "type": "CheckBox",
+            "caption": "PoE power per port as variables"
+        },
+        {
             "name": "PortTraffic",
             "type": "CheckBox",
             "caption": "Receive and transmit rate per port as variables"
+        },
+        {
+            "name": "PortSwitch",
+            "type": "CheckBox",
+            "caption": "Switch \"Port active\" per port as variables"
+        },
+        {
+            "name": "PortPoeSwitch",
+            "type": "CheckBox",
+            "caption": "Switch \"PoE\" per port as variables"
+        },
+        {
+            "type": "Label",
+            "caption": "Unticking an option deletes its variables including their archive data. The tile shows all port values without variables."
         },
         {
             "name": "ProtectedPorts",
@@ -54,6 +78,12 @@
                     "caption": "Reboot device",
                     "onClick": "OMADA_Reboot($id);",
                     "confirm": "Really reboot the device?"
+                },
+                {
+                    "type": "Button",
+                    "caption": "Start firmware update",
+                    "onClick": "OMADA_StartFirmwareUpdate($id);",
+                    "confirm": "Start the firmware update? The device restarts and is unavailable for a few minutes."
                 }
             ]
         },

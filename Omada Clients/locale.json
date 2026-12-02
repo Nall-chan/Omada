@@ -38,7 +38,12 @@
             "Invalid Ident": "Ungültiger Ident",
             "Site ID is required.": "Die Site-ID ist erforderlich.",
             "Invalid MAC address.": "Ungültige MAC-Adresse.",
-            "Close": "Schließen"
+            "Close": "Schließen",
+            "Details of the checked clients as variables (connected to, signal, online since)": "Details der markierten Clients als Variablen (verbunden mit, Signal, online seit)",
+            "Unticking deletes the detail variables of all clients.": "Abwählen löscht die Detail-Variablen aller Clients.",
+            "%s: connected to": "%s: verbunden mit",
+            "%s: signal": "%s: Signal",
+            "%s: online since": "%s: online seit"
         }
     }
 }

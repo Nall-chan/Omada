@@ -15,6 +15,34 @@ require_once __DIR__ . '/../libs/OmadaLib.php';
  */
 class OmadaLibTest extends TestCase
 {
+    public function testActions(): void
+    {
+        // Öffentliche Methoden aller Module und der gemeinsamen Basis
+        $Code = '';
+        foreach (array_merge(glob(__DIR__ . '/../Omada */module.php'), [__DIR__ . '/../libs/OmadaDevice.php']) as $File) {
+            $Code .= file_get_contents($File);
+        }
+        $Ids = [];
+        foreach (glob(__DIR__ . '/../actions/*.json') as $File) {
+            $Action = json_decode(file_get_contents($File), true);
+            $Name = basename($File);
+            $this->assertIsArray($Action, $Name);
+            $this->assertMatchesRegularExpression('/^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/', $Action['id'], $Name);
+            $Ids[] = $Action['id'];
+            $this->assertArrayHasKey($Action['caption'], $Action['locale']['de'], $Name . ': caption not translated');
+            // Auch im Dialog „Instanzfunktionen ausführen“ anbieten
+            $this->assertContains('TestCommands', $Action['restrictions']['includeEnvironments'] ?? [], $Name);
+            $Script = implode("\n", (array) $Action['action']);
+            preg_match_all('/OMADA_(\w+)\(/', $Script, $Matches);
+            $this->assertNotEmpty($Matches[1], $Name);
+            foreach ($Matches[1] as $Function) {
+                $this->assertMatchesRegularExpression('/public function ' . $Function . '\(/', $Code, $Name . ': OMADA_' . $Function . ' missing');
+            }
+        }
+        $this->assertGreaterThan(0, count($Ids));
+        $this->assertSame(count($Ids), count(array_unique($Ids)));
+    }
+
     public function testDiscovery(): void
     {
         $Key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);

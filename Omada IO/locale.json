@@ -68,7 +68,10 @@
             "This switch does not support PoE.": "Dieser Switch unterstützt kein PoE.",
             "This gateway does not exist.": "Dieses Gateway existiert nicht.",
             "Omada ID": "Omada-ID",
-            "The Omada ID does not match the controller. It is shown in the controller under Settings > Platform Integration > Open API; the Omada Discovery enters it automatically.": "Die Omada-ID passt nicht zum Controller. Sie steht im Controller unter Settings > Platform Integration > Open API; die Omada Discovery trägt sie automatisch ein."
+            "The Omada ID does not match the controller. It is shown in the controller under Settings > Platform Integration > Open API; the Omada Discovery enters it automatically.": "Die Omada-ID passt nicht zum Controller. Sie steht im Controller unter Settings > Platform Integration > Open API; die Omada Discovery trägt sie automatisch ein.",
+            "No device is ready for the update.": "Kein Gerät ist für das Update bereit.",
+            "The firmware is already up to date.": "Die Firmware ist bereits aktuell.",
+            "The switch does not exist.": "Der Switch existiert nicht."
         }
     }
 }

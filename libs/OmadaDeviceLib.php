@@ -39,6 +39,22 @@ namespace Omada\Device
         public const SiteId = 'SiteId';
         public const MAC = 'MAC';
         public const PortTraffic = 'PortTraffic';
+        public const PortLink = 'PortLink';
+        public const PortPoe = 'PortPoe';
+        public const PortSwitch = 'PortSwitch';
+        public const PortPoeSwitch = 'PortPoeSwitch';
+
+        /**
+         * Optionen der Port-Variablen: Eigenschaft => Vorlagen der Variablen (Variables).
+         * Abgewählt werden die Werte nur noch im Puffer der Kachel geführt.
+         */
+        public const PortOptions = [
+            self::PortLink      => ['Port%dLink'],
+            self::PortPoe       => ['Port%dPoe'],
+            self::PortTraffic   => ['Port%dRx', 'Port%dTx'],
+            self::PortSwitch    => ['Port%dEnable'],
+            self::PortPoeSwitch => ['Port%dPoeEnable']
+        ];
         public const ProtectedPorts = 'ProtectedPorts';
     }
 
@@ -60,6 +76,20 @@ namespace Omada\Device
         public const GeneralAp = 'aps/%s/general-config';
         public const GeneralSwitch = 'switches/%s/general-config';
         public const GeneralSwitchEs = 'switches/es/%s/general-config';
+
+        /** Neueste Firmware des Geräts (curFwVer, lastFwVer, fwReleaseLog). */
+        public const FirmwareInfo = 'devices/%s/latest-firmware-info';
+
+        /** Health-Details je Gerätetyp (Query start/end in ms Pflicht). */
+        public const HealthAp = 'eaps/%s/health/detail';
+        public const HealthSwitch = 'switches/%s/health/detail';
+        public const HealthGateway = 'gateways/%s/health/detail';
+
+        /** Online-Update der Firmware starten (POST, ohne Body). */
+        public const FirmwareUpgrade = 'devices/%s/start-online-upgrade';
+
+        /** Zeitraum der Health-Abfrage in Sekunden. */
+        public const HealthPeriod = 3600;
 
         /** Gateway: Zustand der WAN-Ports (relativ zu sites/{siteId}/, %s = MAC). */
         public const GatewayWanStatus = 'gateways/%s/wan-status';
@@ -90,6 +120,9 @@ namespace Omada\Device
 
         /** Pfad zum Ein-/Ausschalten eines Ports (PUT {"status": 0|1}, ohne Profil-Override, live am ES geprüft). */
         public const PortStatusPath = 'switches/%s/ports/%d/status';
+
+        /** PoE-Neustart (Recovery) von Ports, Body {"ports": [1, 2]}; laut Doku auch für Agile Series Switches. */
+        public const PoeRecoveryPath = 'switches/%s/multi-ports/poe-recovery';
 
         /** Topologie der Site (api-version v2) zur Erkennung des Controller-Ports. */
         public const TopologyPath = 'topology';
@@ -150,6 +183,8 @@ namespace Omada\Device
         public const PortPoeEnable = 'Port%dPoeEnable';
         public const PortEnable = 'Port%dEnable';
         public const PublicIP = 'PublicIP';
+        public const FirmwareLatest = 'FirmwareLatest';
+        public const FirmwareUpdate = 'FirmwareUpdate';
         public const WanLink = 'Wan%dLink';
         public const WanInternet = 'Wan%dInternet';
         public const WanIP = 'Wan%dIP';
@@ -321,6 +356,25 @@ namespace Omada\Device
                 Definition::Position     => 105,
                 Definition::Action       => true,
                 Definition::Presentation => ['PRESENTATION' => Presentation::Switch, 'ICON_TRUE' => 'network-wired', 'ICON_FALSE' => 'network-wired', 'USE_ICON_FALSE' => false]
+            ],
+            self::FirmwareLatest => [
+                Definition::Type         => VARIABLETYPE_STRING,
+                Definition::Name         => 'Latest firmware',
+                Definition::Position     => 13,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'barcode']
+            ],
+            self::FirmwareUpdate => [
+                Definition::Type         => VARIABLETYPE_BOOLEAN,
+                Definition::Name         => 'Firmware update available',
+                Definition::Position     => 14,
+                Definition::Presentation => [
+                    'PRESENTATION' => Presentation::ValuePresentation,
+                    'ICON'         => 'download',
+                    'OPTIONS'      => [
+                        ['Value' => false, 'Caption' => 'No', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => false, 'ColorValue' => -1, 'ContentColorActive' => false],
+                        ['Value' => true, 'Caption' => 'Yes', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Orange, 'ContentColorActive' => false]
+                    ]
+                ]
             ],
             self::PublicIP => [
                 Definition::Type         => VARIABLETYPE_STRING,
@@ -768,6 +822,84 @@ namespace Omada\Device
                 }
             }
             return $Values;
+        }
+
+        /**
+         * Neueste Firmware und ob ein Update verfügbar ist (GET devices/{mac}/latest-firmware-info).
+         * Live 2026-12-02: curFwVer und lastFwVer als Text, z. B. „1.0.5 Build 20260325 Rel.31583“.
+         */
+        public static function FirmwareValues(array $Info): array
+        {
+            $Values = [];
+            $Current = trim((string) ($Info['curFwVer'] ?? ''));
+            $Latest = trim((string) ($Info['lastFwVer'] ?? ''));
+            if ($Latest === '') {
+                return $Values;
+            }
+            self::Add($Values, Variables::FirmwareLatest, null, $Latest, 'string');
+            if ($Current !== '') {
+                self::Add($Values, Variables::FirmwareUpdate, null, $Current !== $Latest, 'bool');
+            }
+            return $Values;
+        }
+
+        /**
+         * Führt die Portwerte (Link, PoE-Leistung, Raten, aktiv, PoE ein) im Zustand für die Kachel nach.
+         *
+         * @param array $State  Port => [link, poe, rx, tx, enable, poeEnable]
+         * @param array $Values Werte aus SwitchValues() bzw. PortConfig()['Values']
+         */
+        public static function UpdatePortState(array $State, array $Values): array
+        {
+            $Keys = [
+                Variables::PortLink      => 'link',
+                Variables::PortPoe       => 'poe',
+                Variables::PortRx        => 'rx',
+                Variables::PortTx        => 'tx',
+                Variables::PortEnable    => 'enable',
+                Variables::PortPoeEnable => 'poeEnable'
+            ];
+            foreach ($Values as [$Template, $Port, $Value]) {
+                if (isset($Keys[$Template]) && is_int($Port)) {
+                    $State[$Port][$Keys[$Template]] = $Value;
+                }
+            }
+            ksort($State);
+            return $State;
+        }
+
+        /**
+         * Entfernt Portwerte, deren Option (Property::PortOptions) abgewählt ist.
+         *
+         * @param array $Enabled Eigenschaft => bool
+         */
+        public static function FilterPortValues(array $Values, array $Enabled): array
+        {
+            $Disabled = [];
+            foreach (Property::PortOptions as $Option => $Templates) {
+                if (!($Enabled[$Option] ?? false)) {
+                    $Disabled = array_merge($Disabled, $Templates);
+                }
+            }
+            return array_filter($Values, fn ($Value) => !in_array($Value[0], $Disabled, true));
+        }
+
+        /**
+         * Fehlertext aus der Antwort des PoE-Neustarts für einen einzelnen Port, null bei Erfolg.
+         * Live 2026-12-02 (ES206GP): Ports stehen mit ihrem Namen in successPorts/failPorts, z. B.
+         * {"process":1,"deviceResult":{"status":0,"successPorts":["EAP Garten"],"failPorts":[],…}}.
+         */
+        public static function PoeRecoveryError(mixed $Result): ?string
+        {
+            $Device = is_array($Result) ? ($Result['deviceResult'] ?? []) : [];
+            $Failed = $Device['failPorts'] ?? [];
+            if (is_array($Failed) && (count($Failed) > 0)) {
+                return (string) reset($Failed);
+            }
+            if ((int) ($Device['status'] ?? 0) !== 0) {
+                return 'failed';
+            }
+            return null;
         }
 
         /**

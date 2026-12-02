@@ -84,6 +84,7 @@ IPS_ApplyChanges(12345);
 | Ortung aus        | Schaltet die Ortung aus (`OMADA_Locate($id, false)`).                     |
 | Gerät neu starten | Startet das Gateway nach einer Sicherheitsabfrage neu (`OMADA_Reboot($id)`). |
 | Testdaten sammeln | Stellt die anonymisierten Rohdaten des Geräts als JSON-Datei zum Download bereit, z. B. für Fehlermeldungen im Forum (`OMADA_CollectTestData($id)`). |
+| Firmware-Update starten | Startet nach einer Sicherheitsabfrage das Online-Update auf die neueste Firmware (`OMADA_StartFirmwareUpdate($id)`). |
 
 > [!CAUTION]
 > Ein Neustart des Gateways unterbricht den Internetzugang des ganzen Netzes, bis das Gateway wieder bereit ist.
@@ -107,6 +108,8 @@ Die Statusvariablen werden automatisch angelegt, sobald der Controller den jewei
 | Speicherauslastung     | `MemUtil`      | integer | in %                                                                         |
 | Läuft seit             | `RunningSince` | integer | Startzeitpunkt (Datum/Uhrzeit)                                               |
 | Firmwareversion        | `Firmware`     | string  |                                                                              |
+| Neueste Firmware | `FirmwareLatest` | string | Neueste Firmware laut Controller (Abfrage alle 5 Minuten). |
+| Firmware-Update verfügbar | `FirmwareUpdate` | boolean | `Ja`, wenn die neueste Firmware von der installierten abweicht. |
 | IP-Adresse             | `IPAddress`    | string  | IP-Adresse des Gateways im LAN                                               |
 | Öffentliche IP-Adresse | `PublicIP`     | string  | Öffentliche IP-Adresse laut Controller                                       |
 | Ortung                 | `Locate`       | boolean | Ortung ein/aus (bedienbar); zeigt den zuletzt gesendeten Befehl              |
@@ -178,12 +181,32 @@ echo OMADA_CollectTestData(12345);
 
 Fehler (z. B. Controller nicht erreichbar) werden als Meldung ausgegeben, die Funktionen liefern dann `false`.
 
+### Firmware-Update starten
+
+```php
+bool OMADA_StartFirmwareUpdate(integer $InstanzID);
+```
+
+Startet das Online-Update auf die neueste Firmware aus der Cloud des Herstellers. Das Gerät startet dabei neu und ist einige Minuten nicht erreichbar; der Verbindungszustand zeigt währenddessen `Firmware-Update`. Ob ein Update verfügbar ist, zeigt die Variable `Firmware-Update verfügbar`. Rückgabe `true`, wenn der Controller den Befehl angenommen hat (z. B. Fehler `Die Firmware ist bereits aktuell.`).
+
+```php
+OMADA_StartFirmwareUpdate(12345);
+```
+
+> [!NOTE]
+> Das Starten des Updates wurde noch nicht live getestet; die Anzeige der verfügbaren Firmware schon.
+
 ## 8. Aktionen
 
 **Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**
 
 Bedienbar ist die Variable `Ortung`.
 
+Zusätzlich bringt die Library eigene Aktionen für Ereignisse, Ablaufpläne und den Skript-Editor mit (Kategorie der Instanz):
+
+- `Gerät neu starten`
+- `Gerät orten` (an/aus)
+- `Firmware-Update starten`
 ## 9. Anhang
 
 ### 1. Changelog

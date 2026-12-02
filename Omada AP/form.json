@@ -38,6 +38,12 @@
                     "caption": "Reboot device",
                     "onClick": "OMADA_Reboot($id);",
                     "confirm": "Really reboot the device?"
+                },
+                {
+                    "type": "Button",
+                    "caption": "Start firmware update",
+                    "onClick": "OMADA_StartFirmwareUpdate($id);",
+                    "confirm": "Start the firmware update? The device restarts and is unavailable for a few minutes."
                 }
             ]
         },

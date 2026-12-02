@@ -102,6 +102,17 @@ class OmadaSiteLibTest extends TestCase
         $this->assertArrayNotHasKey('missing', $Again['nodes'][1]);
     }
 
+    public function testHealthValues(): void
+    {
+        $Values = SiteData::HealthValues(['overviewSummary' => ['siteHealthScore' => 96, 'deviceHealthScore' => 100, 'clientHealthScore' => 92.4, 'wifiHealthScore' => -1, 'totalDevices' => 4]]);
+        $this->assertSame(96, $Values['HealthSite'][2]);
+        $this->assertSame(92, $Values['HealthClients'][2]);
+        // -1 (keine Bewertung) und fehlende Werte erzeugen keine Variable
+        $this->assertArrayNotHasKey('HealthWifi', $Values);
+        $this->assertArrayNotHasKey('HealthWan', $Values);
+        $this->assertSame([], SiteData::HealthValues([]));
+    }
+
     public function testHasMissingUplink(): void
     {
         // Live-Fall: Wurzel-Switch ohne Uplink, Fremd-Switch mit Kante, APs mit wiredUpLink, aber ohne Kante
@@ -198,7 +209,7 @@ class OmadaSiteLibTest extends TestCase
         foreach (Variables::Definitions as $Definition) {
             $this->assertArrayHasKey($Definition[Definition::Name], $Locale, $Definition[Definition::Name]);
             foreach ($Definition[Definition::Presentation]['INTERVALS'] ?? [] as $Entry) {
-                if (isset($Entry['ConstantValue'])) {
+                if (($Entry['ConstantActive'] ?? true) && isset($Entry['ConstantValue'])) {
                     $this->assertArrayHasKey($Entry['ConstantValue'], $Locale);
                 }
             }

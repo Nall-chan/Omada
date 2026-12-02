@@ -1,0 +1,37 @@
+{
+    "id": "{D575C3C9-BCB9-DE4F-A8CC-308B638C2281}",
+    "caption": "Restart PoE of a port",
+    "form": [
+        {
+            "type": "NumberSpinner",
+            "name": "PORT",
+            "caption": "Port",
+            "minimum": 1,
+            "value": 1
+        }
+    ],
+    "action": "OMADA_RecoverPoe($_IPS['TARGET'], $_IPS['PORT']);",
+    "restrictions": {
+        "objectType": [
+            1
+        ],
+        "moduleID": [
+            "{DCC8CDD7-7DB3-4901-A220-887CD79A33C4}",
+            "{2E8E4A0D-8A60-4D85-8C92-1F34A611BFEC}"
+        ],
+        "includeEnvironments": [
+            "Default",
+            "TestCommands"
+        ]
+    },
+    "format": "Restart PoE at port {PORT}",
+    "description": "Switches the PoE power of the port off briefly, e.g. to restart a hanging camera or access point.",
+    "locale": {
+        "de": {
+            "Restart PoE of a port": "PoE eines Ports neu starten",
+            "Restart PoE at port {PORT}": "PoE an Port {PORT} neu starten",
+            "Switches the PoE power of the port off briefly, e.g. to restart a hanging camera or access point.": "Schaltet die PoE-Versorgung des Ports kurz ab, z. B. um eine hängende Kamera oder einen Access Point neu zu starten."
+        }
+    },
+    "category": "target"
+}

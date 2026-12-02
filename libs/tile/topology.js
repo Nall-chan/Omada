@@ -102,6 +102,21 @@
       '<div class="alerthead">' + OT.esc(OT.T('Unresolved')) + '</div>' + alertRows(l.open, 'No unresolved alerts') +
       '<div class="alerthead">' + OT.esc(OT.T('Resolved (last 24 h)')) + '</div>' + alertRows(l.recent, 'No resolved alerts in the last 24 h') + '</div>');
   };
+  // Gesundheit: Kennzeichen mit dem Netzwerkwert (Farbe der Variable), Klick zeigt alle Werte
+  function healthBadge(d) {
+    const list = d.health || [];
+    if (!list.length) return '';
+    const main = list[0];
+    const style = main.color >= 0 ? ' style="background:' + OT.color(main.color) + ';color:' + OT.textOn(main.color) + '"' : '';
+    return '<button class="badge" data-on="health"' + style + ' title="' + OT.esc(list.map(v => v.name + ': ' + OT.vtext(v)).join(', ')) + '">' +
+      OT.icon('circle-check') + OT.esc(OT.vtext(main)) + '</button>';
+  }
+  OT.handlers.health = () => {
+    const list = OT.data.health || [];
+    OT.sheet('<div class="sheethead">' + OT.esc(OT.T('Health')) + '</div><div class="facts">' +
+      list.map(v => '<span>' + OT.esc(v.name) + '</span><span' + (v.color >= 0 ? ' style="color:' + OT.color(v.color) + '"' : '') + '>' + OT.esc(OT.vtext(v)) + '</span>').join('') + '</div>');
+  };
+
   // Kennzeichen in der Kopfzeile: ungelöste Alarme (Farbe der Variable), sonst grau die Alarme der letzten 24 h
   function alertBadge(d) {
     const open = d.alertsOpen && d.alertsOpen.value > 0 ? d.alertsOpen : null;
@@ -124,7 +139,7 @@
     }
     let head = '<div class="head"><span class="badge' + (online < devices.length ? ' error' : '') + '">' + online + '/' + devices.length + ' ' + OT.esc(OT.T('Devices connected')) + '</span>' +
       '<span class="badge">' + OT.esc(OT.F('%d clients', clients)) + '</span>';
-    head += alertBadge(d);
+    head += healthBadge(d) + alertBadge(d);
     head += '</div>';
     let html = head + diagram(topo, size);
     if (size === 'wide' || size === 'full') {

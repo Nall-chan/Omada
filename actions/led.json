@@ -1,0 +1,52 @@
+{
+    "id": "{F4024B1D-20BF-3A28-A37A-0F8BE3CE23FD}",
+    "caption": "Set LED",
+    "form": [
+        {
+            "type": "Select",
+            "name": "MODE",
+            "caption": "LED",
+            "options": [
+                {
+                    "caption": "Off",
+                    "value": 0
+                },
+                {
+                    "caption": "On",
+                    "value": 1
+                },
+                {
+                    "caption": "Site setting",
+                    "value": 2
+                }
+            ],
+            "value": 1
+        }
+    ],
+    "action": "OMADA_SetLed($_IPS['TARGET'], $_IPS['MODE']);",
+    "restrictions": {
+        "objectType": [
+            1
+        ],
+        "moduleID": [
+            "{B2DEEBE5-6C9A-0670-D140-FCE85057B1C2}",
+            "{DCC8CDD7-7DB3-4901-A220-887CD79A33C4}",
+            "{2E8E4A0D-8A60-4D85-8C92-1F34A611BFEC}"
+        ],
+        "includeEnvironments": [
+            "Default",
+            "TestCommands"
+        ]
+    },
+    "format": "LED: {MODE, select, 0 {off} 1 {on} other {site setting}}",
+    "locale": {
+        "de": {
+            "Set LED": "LED einstellen",
+            "Off": "Aus",
+            "On": "An",
+            "Site setting": "Site-Einstellung",
+            "LED: {MODE, select, 0 {off} 1 {on} other {site setting}}": "LED: {MODE, select, 0 {aus} 1 {an} other {Site-Einstellung}}"
+        }
+    },
+    "category": "target"
+}

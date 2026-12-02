@@ -47,6 +47,10 @@ Anbindung eines TP-Link Omada Software Defined Networking (SDN) Controllers an S
 - Zentrale Abfrage aller Geräte und Clients in einem einstellbaren Intervall.
 - Sofortige Aktualisierung bei Ereignissen des Controllers (z. B. Client verbunden oder getrennt) über Syslog.
 - Site: Übersicht der Geräte, freie Switch-Ports, PoE-Leistung, Alarme, Schalter je SSID.
+- Gesundheitsfaktoren der Site (Netzwerk, Geräte, Clients, WLAN, WAN) wie in den Insights des Controllers.
+- Firmware: verfügbare Updates je Gerät anzeigen und starten; PoE eines Switch-Ports neu starten.
+- Eigene Aktionen für Ereignisse, Ablaufpläne und den Skript-Editor (Neustart, Ortung, LED, Firmware, Ports, PoE, Clients, SSID).
+- Testdaten: anonymisierte Rohdaten je Gerät als Datei, z. B. für Fehlermeldungen im Forum.
 - Access Points: Zustand, Auslastung, Clients und Datenraten je Band, LED, Ortung, Neustart.
 - Switches: Zustand, Link und PoE je Port, Ports und PoE schalten, LED, Ortung, Neustart.
 - Gateways: Zustand, öffentliche IP und je WAN-Port Verbindung, Internetzugang, Raten, Latenz und Paketverlust (nach Herstellerdoku, noch nicht mit einem Gateway getestet).

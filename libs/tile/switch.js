@@ -1,7 +1,8 @@
 /* Omada – Kachel der Switches (Switch und Agile Series Switch): Frontpanel mit Link und PoE-Leistung je Port.
    Klick auf einen Port öffnet ein Fenster mit „Port aktivieren/deaktivieren“ und „PoE ein/aus“ (je mit Sicherheitsabfrage).
    Daten (GetTileData): status, cpu, mem, clients, poePower, poeRemain, led (Statusvariablen) und
-   ports: [{port, name, link, poe, poeEnable, enable (Statusvariablen oder null), protected, rx, tx}] */
+   ports: [{port, name, link, poe, poeEnable, enable ({ident, value, action} oder null), protected, poePort, rx, tx}],
+   firmware: {latest, update} */
 (function () {
   'use strict';
   const OT = window.OT;
@@ -11,6 +12,11 @@
   function portLabel(p) {
     return p.name && p.name !== ('Port' + p.port) ? p.name : OT.F('Port %d', p.port);
   }
+
+  // Firmware-Update (nur wenn verfügbar), mit Sicherheitsabfrage
+  const firmwareButton = d => (d.firmware && d.firmware.update && !(d.status && d.status.value === 6)) ?
+    '<button class="tool" title="' + OT.esc(OT.F('Firmware update available: %s', d.firmware.latest || '')) + '" data-act="TileFirmwareUpdate" data-value="true" data-confirm="' +
+      OT.esc(OT.F('Update the firmware to %s? The device restarts and is unavailable for a few minutes.', d.firmware.latest || '')) + '">' + OT.icon('download') + ' ' + OT.esc(OT.T('Update firmware')) + '</button>' : '';
 
   // Port-Fenster: Zustand und die beiden Aktionen getrennt (Port / PoE)
   OT.handlers.port = el => {
@@ -35,6 +41,12 @@
       html += '<button class="tool"' + (p.poeEnable.action ? '' : ' disabled') + ' data-act="' + OT.esc(p.poeEnable.ident) + '" data-value="' + OT.val(!poeOn) +
         '" data-confirm="' + OT.esc(OT.F(poeOn ? 'Switch PoE off at port %d (%s)?' : 'Switch PoE on at port %d (%s)?', p.port, label)) + '">' +
         OT.icon('bolt') + ' ' + OT.esc(OT.T(poeOn ? 'Switch PoE off' : 'Switch PoE on')) + '</button>';
+    }
+    // PoE-Neustart: nur PoE-Ports mit eingeschaltetem PoE, nicht an geschützten Ports
+    if (p.poePort && poeOn !== false && !p.protected) {
+      html += '<button class="tool" data-act="TilePoeRecovery" data-value="' + OT.esc(String(p.port)) +
+        '" data-confirm="' + OT.esc(OT.F('Restart PoE at port %d (%s)? The connected device is switched off briefly.', p.port, label)) + '">' +
+        OT.icon('rotate') + ' ' + OT.esc(OT.T('Restart PoE')) + '</button>';
     }
     OT.sheet(html + '</div>');
   };
@@ -83,6 +95,7 @@
           ' data-act="' + OT.esc(d.led.ident) + '" data-value="' + v + '">' + OT.esc(OT.T(t)) + '</button>').join('') + '</span>';
     }
     html += '<button class="tool" data-act="TileReboot" data-value="true" data-confirm="' + OT.esc(OT.T('Reboot the switch?')) + '">' + OT.icon('rotate') + ' ' + OT.esc(OT.T('Reboot')) + '</button>';
+    html += firmwareButton(d);
     return html + '</div>';
   }
 

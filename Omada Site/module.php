@@ -34,6 +34,7 @@ use Omada\Site\Variables;
  * @property array $Topology Topologie für die Kachel (SiteData::Topology)
  * @property array $AlertList Alarme für die Kachel ['open' => ungelöst, 'recent' => gelöst der letzten 24 h]
  * @property int $TopologyRefresh Zeitpunkt des zuletzt angeforderten Neuaufbaus der Topologie
+ * @property int $HealthTime Zeitpunkt der letzten Health-Abfrage
  */
 class OmadaSite extends IPSModuleStrict
 {
@@ -47,8 +48,7 @@ class OmadaSite extends IPSModuleStrict
     private const TileTexts = [
         '%d clients', 'Ch.', 'Port %d', 'Devices connected', 'No topology data yet', 'Switch off %s?', 'Switch on %s?',
         'Alerts', 'Unresolved', 'Resolved (last 24 h)', 'No unresolved alerts', 'No resolved alerts in the last 24 h',
-        'Not in the topology', 'Disconnected', 'Connected', 'Pending', 'Heartbeat missed', 'Isolated', 'Rebooting', 'Upgrading', 'Provisioning'
-    ];
+        'Not in the topology', 'Disconnected', 'Connected', 'Pending', 'Heartbeat missed', 'Isolated', 'Rebooting', 'Upgrading', 'Provisioning', 'Health'];
 
     /** Seitengröße der SSID-Liste (Maximum der API). */
     private const SsidPageSize = 100;
@@ -68,6 +68,7 @@ class OmadaSite extends IPSModuleStrict
         $this->Topology = [];
         $this->AlertList = [];
         $this->TopologyRefresh = 0;
+        $this->HealthTime = 0;
     }
 
     /**
@@ -82,6 +83,7 @@ class OmadaSite extends IPSModuleStrict
         $this->Topology = [];
         $this->AlertList = [];
         $this->TopologyRefresh = 0;
+        $this->HealthTime = 0;
         $this->RegisterTile();
         $SiteId = $this->ReadPropertyString(Property::SiteId);
         $this->SetSummary($SiteId);
@@ -186,6 +188,7 @@ class OmadaSite extends IPSModuleStrict
             }
             $this->WriteValues($Convert(is_array($Response[Flow::Result]) ? $Response[Flow::Result] : []));
         }
+        $this->UpdateHealth($Base);
         $this->PushTile();
         return true;
     }
@@ -242,6 +245,7 @@ class OmadaSite extends IPSModuleStrict
             'topology'   => $this->Topology,
             'alerts'     => $this->TileVariable(Variables::Alerts),
             'alertsOpen' => $this->TileVariable(Variables::AlertsUnresolved),
+            'health'     => array_values(array_filter(array_map(fn ($Ident) => $this->TileVariable($Ident), [Variables::HealthSite, Variables::HealthDevices, Variables::HealthClients, Variables::HealthWifi, Variables::HealthWan]))),
             'alertList'  => $this->AlertList,
             'lastAlert'  => $this->TileVariable(Variables::LastAlert),
             'lastEvent'  => $this->TileVariable(Variables::LastEvent),
@@ -263,6 +267,27 @@ class OmadaSite extends IPSModuleStrict
     protected function GetTileScriptFile(): string
     {
         return dirname(__DIR__) . '/libs/tile/topology.js';
+    }
+
+    /**
+     * Gesundheitsfaktoren der Site (höchstens alle 5 Minuten, optionale Zusatzabfrage: Fehler nur im Debug).
+     */
+    private function UpdateHealth(string $Base): void
+    {
+        if ((time() - (int) $this->HealthTime) < Api::HealthInterval) {
+            return;
+        }
+        $this->HealthTime = time();
+        $Response = $this->RequestToIOSilent(HTTP::POST, $Base . Api::ReportCards, [
+            'start' => time() - Api::HealthPeriod,
+            'end'   => time(),
+            'cards' => [['type' => 'overviewSummary']]
+        ]);
+        if (!isset($Response[Flow::Result]) || !is_array($Response[Flow::Result])) {
+            $this->SendDebug('Health', $Response[Flow::Error] ?? 'no data', 0);
+            return;
+        }
+        $this->WriteValues(SiteData::HealthValues($Response[Flow::Result]));
     }
 
     /**

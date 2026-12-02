@@ -77,7 +77,16 @@
             "Online": "Online",
             "Offline": "Offline",
             "This device has no LED setting.": "Dieses Gerät hat keine LED-Einstellung.",
-            "Collect test data": "Testdaten sammeln"
+            "Collect test data": "Testdaten sammeln",
+            "Latest firmware": "Neueste Firmware",
+            "Firmware update available": "Firmware-Update verfügbar",
+            "No": "Nein",
+            "Yes": "Ja",
+            "Start firmware update": "Firmware-Update starten",
+            "Start the firmware update? The device restarts and is unavailable for a few minutes.": "Firmware-Update starten? Das Gerät startet neu und ist einige Minuten nicht erreichbar.",
+            "Firmware update available: %s": "Firmware-Update verfügbar: %s",
+            "Update firmware": "Firmware aktualisieren",
+            "Update the firmware to %s? The device restarts and is unavailable for a few minutes.": "Firmware auf %s aktualisieren? Das Gerät startet neu und ist einige Minuten nicht erreichbar."
         }
     }
 }

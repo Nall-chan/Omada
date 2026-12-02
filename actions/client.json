@@ -1,0 +1,64 @@
+{
+    "id": "{3FF3F34A-5970-5FE0-878B-B10EDA2D0540}",
+    "caption": "Block, unblock or reconnect client",
+    "form": [
+        {
+            "type": "ValidationTextBox",
+            "name": "MAC",
+            "caption": "MAC address of the client",
+            "validate": "^([0-9A-Fa-f]{2}[-:]?){5}[0-9A-Fa-f]{2}$"
+        },
+        {
+            "type": "Select",
+            "name": "COMMAND",
+            "caption": "Command",
+            "options": [
+                {
+                    "caption": "Block",
+                    "value": "block"
+                },
+                {
+                    "caption": "Unblock",
+                    "value": "unblock"
+                },
+                {
+                    "caption": "Reconnect",
+                    "value": "reconnect"
+                }
+            ],
+            "value": "block"
+        }
+    ],
+    "action": [
+        "switch ($_IPS['COMMAND']) {",
+        "    case 'unblock': OMADA_UnblockClient($_IPS['TARGET'], $_IPS['MAC']); break;",
+        "    case 'reconnect': OMADA_ReconnectClient($_IPS['TARGET'], $_IPS['MAC']); break;",
+        "    default: OMADA_BlockClient($_IPS['TARGET'], $_IPS['MAC']);",
+        "}"
+    ],
+    "restrictions": {
+        "objectType": [
+            1
+        ],
+        "moduleID": [
+            "{22C955CC-6574-4837-9689-875E2DC0DB8E}"
+        ],
+        "includeEnvironments": [
+            "Default",
+            "TestCommands"
+        ]
+    },
+    "format": "{COMMAND, select, unblock {Unblock} reconnect {Reconnect} other {Block}} client {MAC}",
+    "locale": {
+        "de": {
+            "Block, unblock or reconnect client": "Client sperren, entsperren oder neu verbinden",
+            "MAC address of the client": "MAC-Adresse des Clients",
+            "Command": "Befehl",
+            "Block": "Sperren",
+            "Unblock": "Entsperren",
+            "Reconnect": "Neu verbinden",
+            "{COMMAND, select, unblock {Unblock} reconnect {Reconnect} other {Block}} client {MAC}": "Client {MAC} {COMMAND, select, unblock {entsperren} reconnect {neu verbinden} other {sperren}}"
+        }
+    },
+    "category": "target"
+}

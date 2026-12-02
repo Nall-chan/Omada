@@ -138,6 +138,81 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertSame([], DeviceData::GatewayValues([]));
     }
 
+    public function testClientDetails(): void
+    {
+        $Clients = [
+            ['mac' => 'aa-bb-cc-00-00-01', 'name' => 'Handy', 'wireless' => true, 'apName' => 'EAP Flur', 'ssid' => 'Home', 'radioId' => 1, 'rssi' => -61, 'uptime' => 300, 'active' => true],
+            ['mac' => 'AA-BB-CC-00-00-02', 'name' => 'TV', 'wireless' => false, 'switchName' => 'Switch Keller', 'port' => 3, 'uptime' => 7200, 'active' => true],
+            ['mac' => 'AA-BB-CC-00-00-03', 'name' => 'Anderer', 'wireless' => false, 'active' => true]
+        ];
+        $Values = Omada\Clients\ClientDetails::Values($Clients, ['AA-BB-CC-00-00-01', 'AA-BB-CC-00-00-02', 'AA-BB-CC-00-00-09'], 10000);
+        $this->assertSame(['AA-BB-CC-00-00-01', 'AA-BB-CC-00-00-02'], array_keys($Values));
+        $this->assertSame(-61, $Values['AA-BB-CC-00-00-01']['rssi']);
+        $this->assertSame(9700, $Values['AA-BB-CC-00-00-01']['since']);
+        $this->assertSame('EAP Flur · Home · 5 GHz', Omada\Clients\ClientDetails::ConnectionText($Values['AA-BB-CC-00-00-01'], 'Port %d'));
+        $this->assertSame('Switch Keller · Port 3', Omada\Clients\ClientDetails::ConnectionText($Values['AA-BB-CC-00-00-02'], 'Port %d'));
+        $this->assertNull($Values['AA-BB-CC-00-00-02']['rssi']);
+        $this->assertSame(['ClientConnectionAABBCC000001', 'ClientSignalAABBCC000001', 'ClientOnlineSinceAABBCC000001'], Omada\Clients\ClientDetails::Idents('aa:bb:cc:00:00:01'));
+        $this->assertTrue(Omada\Clients\ClientDetails::IsDetailIdent('ClientSignalAABBCC000001'));
+        $this->assertFalse(Omada\Clients\ClientDetails::IsDetailIdent('PresenceAABBCC000001'));
+    }
+
+    public function testFirmwareValues(): void
+    {
+        // Live 2026-12-02 (SwitchGarten): Update verfügbar
+        $Values = DeviceData::FirmwareValues(['curFwVer' => '1.0.5 Build 20260325 Rel.31583', 'lastFwVer' => '1.0.7 Build 20260718 Rel.11174', 'fwReleaseLog' => '…']);
+        $this->assertSame('1.0.7 Build 20260718 Rel.11174', $Values[Variables::FirmwareLatest][2]);
+        $this->assertTrue($Values[Variables::FirmwareUpdate][2]);
+        $this->assertFalse(DeviceData::FirmwareValues(['curFwVer' => '1.0.7', 'lastFwVer' => '1.0.7'])[Variables::FirmwareUpdate][2]);
+        $this->assertSame([], DeviceData::FirmwareValues([]));
+    }
+
+    public function testPortStateAndOptions(): void
+    {
+        $Values = DeviceData::SwitchValues(self::Switch, true);
+        $State = DeviceData::UpdatePortState([], $Values);
+        $this->assertTrue($State[1]['link']);
+        $this->assertEqualsWithDelta(5.7, $State[1]['poe'], 0.001);
+        $this->assertSame(3.481, $State[1]['rx']);
+        $this->assertFalse($State[5]['link']);
+        $State = DeviceData::UpdatePortState($State, ['Port1PoeEnable' => [Variables::PortPoeEnable, 1, false], 'Port1Enable' => [Variables::PortEnable, 1, true]]);
+        $this->assertFalse($State[1]['poeEnable']);
+        $this->assertTrue($State[1]['link'], 'vorhandene Werte bleiben erhalten');
+        // Ohne Optionen keine Portvariablen, Gerätewerte bleiben
+        $None = DeviceData::FilterPortValues($Values, []);
+        $this->assertArrayNotHasKey('Port1Link', $None);
+        $this->assertArrayNotHasKey('Port1Rx', $None);
+        $this->assertArrayHasKey(Variables::PoePower, $None);
+        $Link = DeviceData::FilterPortValues($Values, [Omada\Device\Property::PortLink => true]);
+        $this->assertArrayHasKey('Port1Link', $Link);
+        $this->assertArrayNotHasKey('Port1Poe', $Link);
+        // Jede Vorlage einer Option ist eine Portvariable
+        foreach (Omada\Device\Property::PortOptions as $Templates) {
+            foreach ($Templates as $Template) {
+                $this->assertArrayHasKey($Template, Variables::Definitions);
+            }
+        }
+    }
+
+    public function testPortOptionsInSwitchForms(): void
+    {
+        foreach (['Omada Switch', 'Omada Switch ES'] as $Module) {
+            $Form = json_encode(json_decode(file_get_contents(__DIR__ . '/../' . $Module . '/form.json'), true)['elements']);
+            foreach (array_keys(Omada\Device\Property::PortOptions) as $Option) {
+                $this->assertStringContainsString('"name":"' . $Option . '"', $Form, $Module . ': ' . $Option);
+            }
+        }
+    }
+
+    public function testPoeRecoveryError(): void
+    {
+        // Live-Antwort (Port mit Namen)
+        $this->assertNull(DeviceData::PoeRecoveryError(['process' => 1, 'deviceResult' => ['mac' => 'A8-29-48-00-00-01', 'status' => 0, 'successPorts' => ['EAP Garten'], 'failPorts' => [], 'selectPorts' => ['EAP Garten']]]));
+        $this->assertSame('not supported', DeviceData::PoeRecoveryError(['deviceResult' => ['status' => 1, 'failPorts' => ['EAP Garten' => 'not supported']]]));
+        $this->assertSame('failed', DeviceData::PoeRecoveryError(['deviceResult' => ['status' => 1, 'failPorts' => []]]));
+        $this->assertNull(DeviceData::PoeRecoveryError(null));
+    }
+
     public function testPortConfigOnlyForPoePorts(): void
     {
         $this->assertSame([1], DeviceData::PoePorts(self::Switch));

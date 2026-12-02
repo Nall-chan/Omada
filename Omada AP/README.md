@@ -89,6 +89,7 @@ IPS_ApplyChanges(12345);
 | Ortung aus         | Schaltet die Ortung aus (`OMADA_Locate($id, false)`).          |
 | Gerät neu starten  | Startet den Access Point nach einer Sicherheitsabfrage neu (`OMADA_Reboot($id)`). |
 | Testdaten sammeln | Stellt die anonymisierten Rohdaten des Geräts als JSON-Datei zum Download bereit, z. B. für Fehlermeldungen im Forum (`OMADA_CollectTestData($id)`). |
+| Firmware-Update starten | Startet nach einer Sicherheitsabfrage das Online-Update auf die neueste Firmware (`OMADA_StartFirmwareUpdate($id)`). |
 
 ### Instanzstatus
 
@@ -111,6 +112,8 @@ Die Statusvariablen werden erst angelegt, wenn der Controller den jeweiligen Wer
 | Speicherauslastung            | `MemUtil`                     | integer | Speicherauslastung in %.                                                                                                           |
 | Läuft seit                    | `RunningSince`                | integer | Zeitpunkt des letzten Starts (Datum/Uhrzeit), berechnet aus letztem Kontakt und Laufzeit. Abweichungen unter 120 Sekunden werden ignoriert. |
 | Firmwareversion               | `Firmware`                    | string  | Firmwareversion des Access Points.                                                                                                 |
+| Neueste Firmware | `FirmwareLatest` | string | Neueste Firmware laut Controller (Abfrage alle 5 Minuten). |
+| Firmware-Update verfügbar | `FirmwareUpdate` | boolean | `Ja`, wenn die neueste Firmware von der installierten abweicht. |
 | IP-Adresse                    | `IPAddress`                   | string  | IP-Adresse des Access Points.                                                                                                      |
 | Verbundene Clients            | `Clients`                     | integer | Anzahl der aktuell mit dem Access Point verbundenen Clients.                                                                       |
 | Ortung                        | `Locate`                      | boolean | Ortung ein/aus (bedienbar). Zeigt den zuletzt gesendeten Befehl, nicht den vom Controller gelesenen Zustand.                       |
@@ -155,6 +158,8 @@ Die Instanz bringt eine eigene Kachel mit. Ab Symcon 9.1 lässt sie sich zusätz
   - Ortung ein/aus
   - Neustart, mit Sicherheitsabfrage
   - WLAN-Clients des Access Points mit Signalstärke (Balken, Tooltip mit Signal in % und dBm), Funkband, SSID, Kennzeichen „Gast“, Verbindungsrate und Online-Zeit
+
+Ist ein Firmware-Update verfügbar, zeigt die Kachel die Schaltfläche `Firmware aktualisieren` (mit Sicherheitsabfrage).
 
 ### WebFront Visualisierung
 
@@ -236,12 +241,33 @@ Sammelt die Rohdaten aller Endpunkte, die das Modul für dieses Gerät auswertet
 echo OMADA_CollectTestData(12345);
 ```
 
+### Firmware-Update starten
+
+```php
+bool OMADA_StartFirmwareUpdate(integer $InstanzID);
+```
+
+Startet das Online-Update auf die neueste Firmware aus der Cloud des Herstellers. Das Gerät startet dabei neu und ist einige Minuten nicht erreichbar; der Verbindungszustand zeigt währenddessen `Firmware-Update`. Ob ein Update verfügbar ist, zeigt die Variable `Firmware-Update verfügbar`. Rückgabe `true`, wenn der Controller den Befehl angenommen hat (z. B. Fehler `Die Firmware ist bereits aktuell.`).
+
+```php
+OMADA_StartFirmwareUpdate(12345);
+```
+
+> [!NOTE]
+> Das Starten des Updates wurde noch nicht live getestet; die Anzeige der verfügbaren Firmware schon.
+
 ## 8. Aktionen
 
 **Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**
 
 Bedienbar sind die Variablen `Ortung` und `LED`.
 
+Zusätzlich bringt die Library eigene Aktionen für Ereignisse, Ablaufpläne und den Skript-Editor mit (Kategorie der Instanz):
+
+- `Gerät neu starten`
+- `Gerät orten` (an/aus)
+- `Firmware-Update starten`
+- `LED einstellen`
 ## 9. Anhang
 
 ### 1. Changelog

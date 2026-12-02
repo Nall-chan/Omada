@@ -51,6 +51,15 @@ namespace Omada\Site
         public const Alerts = 'logs/alerts';
         public const Topology = 'topology';
 
+        /** Bericht (Gesundheitsfaktor wie in der Controller-Oberfläche), POST mit start/end in Sekunden. */
+        public const ReportCards = 'report/cards';
+
+        /** Mindestabstand der Health-Abfrage in Sekunden. */
+        public const HealthInterval = 300;
+
+        /** Zeitraum des Berichts in Sekunden (wie „1D“ in der Oberfläche). */
+        public const HealthPeriod = 86400;
+
         /** Zeitraum der Alarmzählung in Sekunden. */
         public const AlertPeriod = 86400;
 
@@ -84,12 +93,47 @@ namespace Omada\Site
         public const LastAlertTime = 'LastAlertTime';
         public const LastEvent = 'LastEvent';
         public const LastEventTime = 'LastEventTime';
+        public const HealthSite = 'HealthSite';
+        public const HealthDevices = 'HealthDevices';
+        public const HealthClients = 'HealthClients';
+        public const HealthWifi = 'HealthWifi';
+        public const HealthWan = 'HealthWan';
         public const Ssid = 'Ssid%s';
 
         /** Erste Position der SSID-Schalter. */
         public const SsidPosition = 100;
 
         public const Definitions = [
+            self::HealthSite => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Network health',
+                Definition::Position     => 30,
+                Definition::Presentation => self::HealthPresentation
+            ],
+            self::HealthDevices => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Device health',
+                Definition::Position     => 31,
+                Definition::Presentation => self::HealthPresentation
+            ],
+            self::HealthClients => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Client health',
+                Definition::Position     => 32,
+                Definition::Presentation => self::HealthPresentation
+            ],
+            self::HealthWifi => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Wi-Fi health',
+                Definition::Position     => 33,
+                Definition::Presentation => self::HealthPresentation
+            ],
+            self::HealthWan => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'WAN health',
+                Definition::Position     => 34,
+                Definition::Presentation => self::HealthPresentation
+            ],
             self::ApsConnected => [
                 Definition::Type         => VARIABLETYPE_INTEGER,
                 Definition::Name         => 'Access points connected',
@@ -189,6 +233,20 @@ namespace Omada\Site
             ]
         ];
 
+        /** Gesundheitsfaktor 0–100: rot unter 60, orange unter 80, sonst grün. */
+        private const HealthPresentation = [
+            'PRESENTATION'     => Presentation::ValuePresentation,
+            'ICON'             => 'circle-check',
+            'MIN'              => 0,
+            'MAX'              => 100,
+            'INTERVALS_ACTIVE' => true,
+            'INTERVALS'        => [
+                ['IntervalMinValue' => 0, 'IntervalMaxValue' => 59, 'ConstantActive' => false, 'ConstantValue' => '', 'ColorActive' => true, 'ColorValue' => 0xF54F43],
+                ['IntervalMinValue' => 60, 'IntervalMaxValue' => 79, 'ConstantActive' => false, 'ConstantValue' => '', 'ColorActive' => true, 'ColorValue' => 0xFF9800],
+                ['IntervalMinValue' => 80, 'IntervalMaxValue' => 100, 'ConstantActive' => false, 'ConstantValue' => '', 'ColorActive' => true, 'ColorValue' => 0x19D400]
+            ]
+        ];
+
         private const Green = 0x19D400;
         private const Red = 0xF54F43;
         private const Orange = 0xFF9800;
@@ -231,6 +289,29 @@ namespace Omada\Site
         /**
          * Werte aus GET dashboard/overview-diagram. Gateway-Werte nur, wenn die Site Gateways hat.
          */
+        /**
+         * Gesundheitsfaktoren aus POST report/cards (Karte overviewSummary). -1 bzw. fehlend = keine Bewertung, keine Variable.
+         * Live 2026-12-02: Die Oberfläche zeigt siteHealthScore als „Gesundheitsfaktor“ (96).
+         */
+        public static function HealthValues(array $Result): array
+        {
+            $Summary = $Result['overviewSummary'] ?? [];
+            $Map = [
+                Variables::HealthSite    => 'siteHealthScore',
+                Variables::HealthDevices => 'deviceHealthScore',
+                Variables::HealthClients => 'clientHealthScore',
+                Variables::HealthWifi    => 'wifiHealthScore',
+                Variables::HealthWan     => 'wanHealthScore'
+            ];
+            $Values = [];
+            foreach ($Map as $Ident => $Key) {
+                if (is_numeric($Summary[$Key] ?? null) && ($Summary[$Key] >= 0)) {
+                    $Values[$Ident] = [$Ident, null, (int) round((float) $Summary[$Key])];
+                }
+            }
+            return $Values;
+        }
+
         public static function OverviewValues(array $Overview): array
         {
             $Map = [

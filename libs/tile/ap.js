@@ -46,6 +46,11 @@
         OT.icon('circle-dot') + ' ' + OT.esc(OT.T('Locate')) + '</button>';
     }
     html += '<button class="tool" data-act="TileReboot" data-value="true" data-confirm="' + OT.esc(OT.T('Reboot the access point?')) + '">' + OT.icon('rotate') + ' ' + OT.esc(OT.T('Reboot')) + '</button>';
+    // Firmware-Update (nur wenn verfügbar), mit Sicherheitsabfrage
+    if (d.firmware && d.firmware.update && !(d.status && d.status.value === 6)) {
+      html += '<button class="tool" title="' + OT.esc(OT.F('Firmware update available: %s', d.firmware.latest || '')) + '" data-act="TileFirmwareUpdate" data-value="true" data-confirm="' +
+        OT.esc(OT.F('Update the firmware to %s? The device restarts and is unavailable for a few minutes.', d.firmware.latest || '')) + '">' + OT.icon('download') + ' ' + OT.esc(OT.T('Update firmware')) + '</button>';
+    }
     return html + '</div>';
   }
 
