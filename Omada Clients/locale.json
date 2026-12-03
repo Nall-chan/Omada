@@ -43,7 +43,8 @@
             "Unticking deletes the detail variables of all clients.": "Abwählen löscht die Detail-Variablen aller Clients.",
             "%s: connected to": "%s: verbunden mit",
             "%s: signal": "%s: Signal",
-            "%s: online since": "%s: online seit"
+            "%s: online since": "%s: online seit",
+            "online": "online"
         }
     }
 }

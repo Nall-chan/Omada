@@ -18,22 +18,22 @@
                 {
                     "caption": "Type",
                     "name": "type",
-                    "width": "130px"
+                    "width": "120px"
                 },
                 {
                     "caption": "Model",
                     "name": "model",
-                    "width": "200px"
+                    "width": "170px"
                 },
                 {
                     "caption": "Region / IP / MAC",
                     "name": "address",
-                    "width": "290px"
+                    "width": "250px"
                 },
                 {
                     "caption": "State",
                     "name": "status",
-                    "width": "230px"
+                    "width": "150px"
                 }
             ],
             "values": []

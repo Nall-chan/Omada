@@ -449,6 +449,11 @@ namespace Omada
                     DeviceData::AccessPointValues($Device),
                     DeviceData::SwitchValues($Device, $this->WithPortTraffic())
                 )));
+                // „Update verfügbar“ bei jedem Polling mit der installierten Firmware abgleichen (nach einem Update sofort aktuell)
+                $Latest = $this->OwnValue(Variables::FirmwareLatest);
+                if (is_string($Latest) && ($Latest !== '') && is_string($Device['firmwareVersion'] ?? null)) {
+                    $this->WriteValues(DeviceData::FirmwareValues(['curFwVer' => $Device['firmwareVersion'], 'lastFwVer' => $Latest]));
+                }
                 $this->DeviceUpdated($Device);
                 // Gerätekonfiguration kurz nach dem ersten Polling lesen (danach im eigenen Intervall).
                 if (!$this->ConfigLoaded) {
@@ -481,7 +486,7 @@ namespace Omada
         use Tile;
 
         /** Texte des Kachel-Skripts (libs/tile/switch.js). */
-        private const TileTexts = ['Port %d', 'Connected', 'Port active', 'Port inactive', 'Disable port', 'Enable port', 'PoE on', 'Switch PoE off', 'Switch PoE on', 'Protected: connection to the controller or entered as protected port', 'Link', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'PoE', 'PoE off', 'Off', 'On', 'Site setting', 'LED', 'Reboot', 'Reboot the switch?', 'No link', 'Ports up', 'CPU', 'Memory', 'Clients', 'No port data yet', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.'];
+        private const TileTexts = ['Port %d', 'Connected', 'Port active', 'Port inactive', 'Disable port', 'Enable port', 'PoE on', 'Switch PoE off', 'Switch PoE on', 'Protected: connection to the controller or entered as protected port', 'Link', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'PoE', 'PoE off', 'Off', 'On', 'Site setting', 'LED', 'Reboot', 'Reboot the switch?', 'No link', 'Ports up', 'CPU', 'Memory', 'Clients', 'No port data yet', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'Ports'];
 
         /**
          * Interne Funktion des SDK.

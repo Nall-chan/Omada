@@ -2,6 +2,8 @@
 [![Module Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.version&label=Modul%20Version&color=blue)](https://github.com/Nall-chan/Omada)
 [![Symcon Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.compatibility.version&suffix=%3E&label=Symcon%20Version&color=green)](https://www.symcon.de/de/service/dokumentation/installation/migrationen/v80-v81-q3-2025/)  
 [![License](https://img.shields.io/badge/License-Custom--NC--SA-green.svg)](#10-lizenz)
+[![Check Style](https://github.com/Nall-chan/Omada/workflows/Check%20Style/badge.svg)](https://github.com/Nall-chan/Omada/actions)
+[![Run Tests](https://github.com/Nall-chan/Omada/workflows/Run%20Tests/badge.svg)](https://github.com/Nall-chan/Omada/actions)  
 [![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](#2-spenden)
 [![Wunschliste](https://img.shields.io/badge/Wunschliste-Amazon-ff69fb.svg)](#2-spenden)
 
@@ -57,9 +59,13 @@ Die Instanz fragt den Controller nicht selbst zyklisch ab. Die Liste der verbund
 
 ## 3. Software-Installation
 
-Das Modul ist Bestandteil der Library [Omada Controller](../README.md#3-software-installation) und wird mit dieser installiert.
+Dieses Modul ist Bestandteil der [Omada Controller Library](../README.md#3-software-installation).
 
 ## 4. Einrichten der Instanzen in Symcon
+
+Unter `Instanz hinzufügen` ist das Modul über den Schnellfilter `Omada` zu finden (Hersteller `TP-Link`).
+
+![Instanz hinzufügen](../imgs/create.png)
 
 > [!TIP]
 > Die Instanz am einfachsten über den [Omada Konfigurator](../Omada%20Configurator/) anlegen. Er trägt die Site-ID ein und verbindet die Instanz mit der Omada IO.
@@ -113,6 +119,8 @@ Enthält die Liste eine Zeile ohne gültige MAC-Adresse, löscht die Instanz kei
 
 Fehler bei Anfragen an den Controller ändern den Status nicht, sie werden an den Aufrufer gemeldet.
 
+![Konfiguration](imgs/config.png)
+
 ## 5. Statusvariablen
 
 Die Statusvariablen werden automatisch angelegt.
@@ -157,6 +165,14 @@ Die Werte kommen aus derselben Client-Liste wie die Anwesenheit, zusätzliche Ab
 
 ### Kachel Visualisierung
 
+![Kachel 7 × 4](imgs/tile_instance_7x4.png)
+
+![Kachel 3 × 2](imgs/tile_instance_3x2.png)
+
+![Kachel 1 × 1](imgs/tile_instance_1x1.png)
+
+![Darstellung Liste](imgs/tile_list.png)
+
 Die Instanz bringt eine eigene Kachel mit. Der Inhalt passt sich der Größe der Kachel an:
 
 - **Klein:** nur die Anzahl der verbundenen Clients.
@@ -177,6 +193,8 @@ Bedienung (jeweils mit Sicherheitsabfrage):
 > Clients, die der Controller nicht sperren lässt, erhalten keinen Knopf zum Sperren. Im Test waren das alle LAN-Clients; die Freigabe kommt vom Controller und lässt sich in der Instanz nicht ändern.
 
 ### WebFront Visualisierung
+
+![WebFront](imgs/webfront.png)
 
 Das klassische WebFront zeigt die eigene Kachel nicht an, sondern nur die Statusvariablen. Sperren, Entsperren und Neu verbinden sind dort nur über die [PHP-Befehle](#7-php-befehlsreferenz) möglich. Die Symbole der Statusvariablen sind Font-Awesome-Symbole und werden im klassischen WebFront nicht angezeigt.
 

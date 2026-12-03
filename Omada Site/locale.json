@@ -57,7 +57,8 @@
             "Client health": "Client-Gesundheit",
             "Wi-Fi health": "WLAN-Gesundheit",
             "WAN health": "WAN-Gesundheit",
-            "Health": "Gesundheit"
+            "Health": "Gesundheit",
+            "Devices": "Geräte"
         }
     }
 }

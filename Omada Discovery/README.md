@@ -2,6 +2,10 @@
 [![Module Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.version&label=Modul%20Version&color=blue)](https://github.com/Nall-chan/Omada)
 [![Symcon Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.compatibility.version&suffix=%3E&label=Symcon%20Version&color=green)](https://www.symcon.de/de/service/dokumentation/installation/migrationen/v80-v81-q3-2025/)  
 [![License](https://img.shields.io/badge/License-Custom--NC--SA-green.svg)](#10-lizenz)
+[![Check Style](https://github.com/Nall-chan/Omada/workflows/Check%20Style/badge.svg)](https://github.com/Nall-chan/Omada/actions)
+[![Run Tests](https://github.com/Nall-chan/Omada/workflows/Run%20Tests/badge.svg)](https://github.com/Nall-chan/Omada/actions)  
+[![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](#2-spenden)
+[![Wunschliste](https://img.shields.io/badge/Wunschliste-Amazon-ff69fb.svg)](#2-spenden)
 
 # Omada Discovery <!-- omit in toc -->
 
@@ -40,14 +44,20 @@ Die Suche dauert etwa 2 Sekunden. Die Gerätesuche der Konsole fragt die Discove
 
 ## 3. Software-Installation
 
-Siehe [Haupt-README](../README.md#3-software-installation).
+Dieses Modul ist Bestandteil der [Omada Controller Library](../README.md#3-software-installation).
 
 ## 4. Einrichten der Instanzen in Symcon
+
+Unter `Instanz hinzufügen` ist das Modul über den Schnellfilter `Omada` zu finden (Hersteller `TP-Link`).
+
+![Instanz hinzufügen](../imgs/create.png)
 
 Die Discovery hat keine Eigenschaften. Die gefundenen Controller erscheinen beim Öffnen der Instanz in der Liste und können dort mit `Erstellen` angelegt werden. Anschließend in der Omada IO die Zugangsdaten eintragen und die Instanz aktivieren.
 
 > [!NOTE]
 > Der Controller beantwortet die Suche nur im eigenen Netzsegment (Broadcast). Läuft Symcon in einem anderen Netz, hinter NAT oder in einem Container ohne Host-Netzwerk, findet die Discovery keinen Controller. Die Omada IO wird dann von Hand angelegt.
+
+![Konfiguration](imgs/config.png)
 
 ## 5. Statusvariablen
 

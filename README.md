@@ -67,7 +67,7 @@ Das Modul für Omada-Gateways ist nach der Herstellerdoku umgesetzt und noch nic
 
 ### Zur Integration von Geräten
 
-Im Omada Controller muss unter `Settings` > `Platform Integration` > `Open API` ein Zugang angelegt werden. Je nach Art des Zugangs werden Client-ID und Client-Secret oder der API-Key in der [Omada IO](Omada%20IO/) eingetragen. Die Omada-ID ermittelt die Instanz selbst.
+Im Omada Controller muss unter `Settings` > `Platform Integration` > `Open API` ein Zugang angelegt werden. Je nach Art des Zugangs werden Client-ID und Client-Secret oder der API-Key in der [Omada IO](Omada%20IO/) eingetragen, dazu die Omada-ID des Controllers (steht auf derselben Seite). Am einfachsten legt die [Omada Discovery](Omada%20Discovery/) die Omada IO samt Adresse und Omada-ID an.
 
 > [!IMPORTANT]
 > Das Client-Secret bzw. den API-Key zeigt der Controller nur einmal beim Anlegen an. Der Zugang benötigt eine Rolle mit Schreibrechten, wenn Geräte geschaltet oder Syslog über die Instanz eingerichtet werden sollen.
@@ -81,8 +81,7 @@ Für die sofortige Aktualisierung bei Ereignissen sendet der Controller seine Me
 
 ## 3. Software-Installation
 
-Über den Module Store die Library `Omada Controller` installieren.  
-Alternativ kann sie im Module Control über die URL `https://github.com/Nall-chan/Omada` hinzugefügt werden.
+Über den Module Store die Library `Omada Controller` installieren.
 
 ## 4. Enthaltene Module
 

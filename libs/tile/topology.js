@@ -51,9 +51,12 @@
     const title = n.name + (n.model ? ' (' + n.model + ')' : '') + (STATUS[n.status] ? ' – ' + OT.T(STATUS[n.status]) : '') +
       (typeof n.clients === 'number' ? ' – ' + OT.F('%d clients', n.clients) : '') +
       (n.missing ? ' – ' + OT.T('Not in the topology') : '');
-    return '<div class="node ' + statusClass(n.status) + (n.type === 'other' ? ' other' : '') + '" style="left:' + pos.x + '%;top:' + pos.y + '%" title="' + OT.esc(title) + '">' +
-      '<span class="nicon">' + OT.icon(icon) + '</span><span class="nname">' + OT.esc(n.name) + '</span>' +
-      (sub.length ? '<span class="nsub">' + OT.esc(sub.join(' · ')) + '</span>' : '') + '</div>';
+    // Hängt ein Kind direkt unter dem Knoten (weniger als eine Spalte entfernt), ist darunter kein Platz:
+    // Name und Zusatzzeile stehen dann rechts neben dem Symbol.
+    const side = (n.kids || []).some(k => Math.abs(k.x - n.x) < 1);
+    return '<div class="node ' + statusClass(n.status) + (n.type === 'other' ? ' other' : '') + (side ? ' side' : '') + '" style="left:' + pos.x + '%;top:' + pos.y + '%" title="' + OT.esc(title) + '">' +
+      '<span class="nicon">' + OT.icon(icon) + '</span><span class="ntext"><span class="nname">' + OT.esc(n.name) + '</span>' +
+      (sub.length ? '<span class="nsub">' + OT.esc(sub.join(' · ')) + '</span>' : '') + '</span></div>';
   }
 
   function diagram(topo, size) {
@@ -134,8 +137,7 @@
     const online = devices.filter(n => n.status === 1).length;
     const clients = nodes.reduce((s, n) => s + (typeof n.clients === 'number' ? n.clients : 0), 0);
     if (size === 'mini') {
-      return '<div class="kpi"><div class="big">' + online + '/' + devices.length + '</div><div class="sub">' + OT.esc(OT.T('Devices connected')) +
-        ' · ' + OT.esc(OT.F('%d clients', clients)) + '</div></div>';
+      return '<div class="kpi"><div class="big">' + online + '/' + devices.length + '</div><div class="sub">' + OT.esc(OT.T('Devices')) + '</div></div>';
     }
     let head = '<div class="head"><span class="badge' + (online < devices.length ? ' error' : '') + '">' + online + '/' + devices.length + ' ' + OT.esc(OT.T('Devices connected')) + '</span>' +
       '<span class="badge">' + OT.esc(OT.F('%d clients', clients)) + '</span>';

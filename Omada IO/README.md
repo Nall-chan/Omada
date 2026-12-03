@@ -56,9 +56,13 @@ Verbindung zum TP-Link Omada SDN Controller über dessen Open API. Alle anderen 
 
 ## 3. Software-Installation
 
-Siehe [Software-Installation](../README.md#3-software-installation) in der Haupt-README.
+Dieses Modul ist Bestandteil der [Omada Controller Library](../README.md#3-software-installation).
 
 ## 4. Einrichten der Instanzen in Symcon
+
+Unter `Instanz hinzufügen` ist das Modul über den Schnellfilter `Omada` zu finden (Hersteller `TP-Link`).
+
+![Instanz hinzufügen](../imgs/create.png)
 
 Unter `Instanz hinzufügen` ist die Instanz `Omada IO` über den Hersteller `TP-Link` oder den Schnellfilter zu finden.  
 Weitere Informationen zum Hinzufügen von Instanzen in der [Dokumentation der Instanzen](https://www.symcon.de/service/dokumentation/konzepte/instanzen/#Instanz_hinzufügen).
@@ -134,6 +138,8 @@ Der Controller sendet seine Ereignisse (z. B. Client verbunden/getrennt) per Sys
 
 > [!IMPORTANT]
 > Die Einrichtung überschreibt eine bereits vorhandene Remote-Logging-Einstellung der Sites. Die zusätzlichen Verbindungsprotokolle der Geräte (`moreClientLog`) bleiben dabei ausgeschaltet, da sie mehrere Meldungen pro Sekunde erzeugen.
+
+![Konfiguration](imgs/config.png)
 
 ## 5. Statusvariablen
 

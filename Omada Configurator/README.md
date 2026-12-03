@@ -2,6 +2,8 @@
 [![Module Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.version&label=Modul%20Version&color=blue)](https://github.com/Nall-chan/Omada)
 [![Symcon Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FNall-chan%2FOmada%2Frefs%2Fheads%2Fmaster%2Flibrary.json&query=%24.compatibility.version&suffix=%3E&label=Symcon%20Version&color=green)](https://www.symcon.de/de/service/dokumentation/installation/migrationen/v80-v81-q3-2025/)  
 [![License](https://img.shields.io/badge/License-Custom--NC--SA-green.svg)](#10-lizenz)
+[![Check Style](https://github.com/Nall-chan/Omada/workflows/Check%20Style/badge.svg)](https://github.com/Nall-chan/Omada/actions)
+[![Run Tests](https://github.com/Nall-chan/Omada/workflows/Run%20Tests/badge.svg)](https://github.com/Nall-chan/Omada/actions)  
 [![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](#2-spenden)
 [![Wunschliste](https://img.shields.io/badge/Wunschliste-Amazon-ff69fb.svg)](#2-spenden)
 
@@ -53,9 +55,13 @@ Listet die Sites, Geräte und Clients eines TP-Link Omada Controllers auf und le
 
 ## 3. Software-Installation
 
-Das Modul ist Bestandteil der Library [Omada Controller](../). Die Installation ist in der [Haupt-README](../README.md#3-software-installation) beschrieben.
+Dieses Modul ist Bestandteil der [Omada Controller Library](../README.md#3-software-installation).
 
 ## 4. Einrichten der Instanzen in Symcon
+
+Unter `Instanz hinzufügen` ist das Modul über den Schnellfilter `Omada` zu finden (Hersteller `TP-Link`).
+
+![Instanz hinzufügen](../imgs/create.png)
 
 Unter `Instanz hinzufügen` ist das Modul `Omada Konfigurator` über den Schnellfilter oder beim Hersteller `TP-Link` zu finden.  
 Weitere Informationen zum Hinzufügen von Instanzen finden sich in der [Dokumentation der Instanzen](https://www.symcon.de/service/dokumentation/konzepte/instanzen/#Instanz_hinzufügen).
@@ -108,6 +114,8 @@ Ein Agile Series Switch, der als Instanz des Moduls „Omada Switch“ angelegt 
 
 > [!WARNING]
 > Beim Löschen einer Instanz über den Konfigurator werden auch ihre Statusvariablen gelöscht, samt ggf. vorhandener Archivdaten.
+
+![Konfiguration](imgs/config.png)
 
 ## 5. Statusvariablen
 

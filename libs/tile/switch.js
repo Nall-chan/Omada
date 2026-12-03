@@ -108,8 +108,7 @@
     const poeUsed = d.poePower ? d.poePower.value : null;
     const poeFree = d.poeRemain ? d.poeRemain.value : null;
     if (size === 'mini') {
-      return '<div class="kpi"><div class="big">' + up + '/' + ports.length + '</div><div class="sub">' + OT.esc(OT.T('Ports up')) +
-        (typeof poeUsed === 'number' ? ' · PoE ' + OT.esc(W(poeUsed)) : '') + '</div></div>';
+      return '<div class="kpi"><div class="big">' + up + '/' + ports.length + '</div><div class="sub">' + OT.esc(OT.T('Ports')) + '</div></div>';
     }
     let head = '<div class="head">' + OT.badge(d.status) +
       '<span class="badge" title="' + OT.esc(OT.T('Ports up')) + '">' + up + '/' + ports.length + (size === 'compact' ? '' : ' ' + OT.esc(OT.T('Ports up'))) + '</span>';

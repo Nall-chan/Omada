@@ -69,8 +69,7 @@
     }
     const count = d.clients ? d.clients.value : list.length;
     if (size === 'mini') {
-      return '<div class="kpi"><div class="big">' + count + '</div><div class="sub">' + OT.esc(OT.T('Clients')) +
-        (bands.length ? ' · ' + bands.map(b => OT.esc(b.name) + ' ' + (typeof b.util === 'number' ? b.util + ' %' : '–')).join(' / ') : '') + '</div></div>';
+      return '<div class="kpi"><div class="big">' + count + '</div><div class="sub">' + OT.esc(OT.T('Clients')) + '</div></div>';
     }
     let head = '<div class="head">' + OT.badge(d.status) + '<span class="badge">' + OT.icon('wifi') + ' ' + count + ' ' + OT.esc(OT.T('Clients')) + '</span>';
     if (typeof d.download === 'number') head += '<span class="badge" title="' + OT.esc(OT.T('Download')) + '">↓ ' + OT.esc(MB(d.download)) + '</span>';

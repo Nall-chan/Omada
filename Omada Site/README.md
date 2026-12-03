@@ -50,9 +50,13 @@ Instanz für eine Site des Omada Controllers: Übersicht über die Geräte der S
 
 ## 3. Software-Installation
 
-Die Instanz ist Bestandteil der Library [Omada Controller](../README.md#3-software-installation). Die Installation ist dort beschrieben.
+Dieses Modul ist Bestandteil der [Omada Controller Library](../README.md#3-software-installation).
 
 ## 4. Einrichten der Instanzen in Symcon
+
+Unter `Instanz hinzufügen` ist das Modul über den Schnellfilter `Omada` zu finden (Hersteller `TP-Link`).
+
+![Instanz hinzufügen](../imgs/create.png)
 
 > [!TIP]
 > Die Instanz wird am einfachsten über den [Omada Konfigurator](../Omada%20Configurator/) angelegt. Dieser trägt die Site-ID ein und verbindet die Instanz mit der Omada IO.
@@ -88,6 +92,8 @@ Die Schaltfläche **Jetzt aktualisieren** im Aktionsbereich ruft [`OMADA_UpdateS
 | 104    | Inaktiv (keine Site-ID)       |
 
 Fehler bei den Abfragen (z. B. Controller nicht erreichbar) ändern den Status nicht. Sie werden bei jeder Abfrage gemeldet und erscheinen bei der zyklischen Abfrage im Log.
+
+![Konfiguration](imgs/config.png)
 
 ## 5. Statusvariablen
 
@@ -132,6 +138,14 @@ Die Werte beziehen sich auf die letzten 24 Stunden und werden höchstens alle 5 
 
 ### Kachel Visualisierung
 
+![Kachel 7 × 4](imgs/tile_instance_7x4.png)
+
+![Kachel 3 × 2](imgs/tile_instance_3x2.png)
+
+![Kachel 1 × 1](imgs/tile_instance_1x1.png)
+
+![Darstellung Liste](imgs/tile_list.png)
+
 Die Instanz bringt eine eigene HTML-Kachel mit. Sie zeigt die Topologie der Site als Baum von oben nach unten:
 
 - Jedes Gerät (Gateway, Switch, Access Point, Controller und vom Controller erkannte Fremdgeräte) erscheint als Knoten mit Symbol und Namen. Der Rahmen des Symbols zeigt den Zustand des Geräts:
@@ -165,6 +179,8 @@ Die SSID-Schalter (ab Größenstufe Breit) schalten das jeweilige WLAN nach eine
 Die Kopfzeile zeigt zusätzlich die Netzwerk-Gesundheit als farbiges Kennzeichen; ein Klick darauf öffnet ein Fenster mit allen Gesundheitsfaktoren.
 
 ### WebFront Visualisierung
+
+![WebFront](imgs/webfront.png)
 
 Im klassischen WebFront werden nur die Statusvariablen angezeigt, die Kachel steht dort nicht zur Verfügung. Die SSID-Schalter sind bedienbar.
 

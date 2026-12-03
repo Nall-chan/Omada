@@ -107,31 +107,31 @@ namespace Omada\Site
             self::HealthSite => [
                 Definition::Type         => VARIABLETYPE_INTEGER,
                 Definition::Name         => 'Network health',
-                Definition::Position     => 30,
+                Definition::Position     => 40,
                 Definition::Presentation => self::HealthPresentation
             ],
             self::HealthDevices => [
                 Definition::Type         => VARIABLETYPE_INTEGER,
                 Definition::Name         => 'Device health',
-                Definition::Position     => 31,
+                Definition::Position     => 41,
                 Definition::Presentation => self::HealthPresentation
             ],
             self::HealthClients => [
                 Definition::Type         => VARIABLETYPE_INTEGER,
                 Definition::Name         => 'Client health',
-                Definition::Position     => 32,
+                Definition::Position     => 42,
                 Definition::Presentation => self::HealthPresentation
             ],
             self::HealthWifi => [
                 Definition::Type         => VARIABLETYPE_INTEGER,
                 Definition::Name         => 'Wi-Fi health',
-                Definition::Position     => 33,
+                Definition::Position     => 43,
                 Definition::Presentation => self::HealthPresentation
             ],
             self::HealthWan => [
                 Definition::Type         => VARIABLETYPE_INTEGER,
                 Definition::Name         => 'WAN health',
-                Definition::Position     => 34,
+                Definition::Position     => 44,
                 Definition::Presentation => self::HealthPresentation
             ],
             self::ApsConnected => [

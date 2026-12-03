@@ -50,9 +50,13 @@ Die Werte aus der Geräteliste kommen aus dem zentralen Abfragezyklus der [Omada
 
 ## 3. Software-Installation
 
-Siehe [Haupt-README](../README.md#3-software-installation).
+Dieses Modul ist Bestandteil der [Omada Controller Library](../README.md#3-software-installation).
 
 ## 4. Einrichten der Instanzen in Symcon
+
+Unter `Instanz hinzufügen` ist das Modul über den Schnellfilter `Omada` zu finden (Hersteller `TP-Link`).
+
+![Instanz hinzufügen](../imgs/create.png)
 
 > [!TIP]
 > Instanzen dieses Moduls werden am einfachsten über den [Omada Konfigurator](../Omada%20Configurator/) angelegt. Er trägt Site-ID und MAC-Adresse ein und verbindet die Instanz mit der Omada IO.
@@ -194,7 +198,7 @@ OMADA_StartFirmwareUpdate(12345);
 ```
 
 > [!NOTE]
-> Das Starten des Updates wurde noch nicht live getestet; die Anzeige der verfügbaren Firmware schon.
+> Das Update wurde an einem Access Point live geprüft (gleicher Aufruf), an diesem Gerätetyp noch nicht.
 
 ## 8. Aktionen
 

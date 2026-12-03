@@ -55,9 +55,13 @@ Nur die LED-Einstellung liest die Instanz selbst aus der Gerätekonfiguration: 1
 
 ## 3. Software-Installation
 
-Dieses Modul ist Bestandteil der Library [Omada Controller](../README.md#3-software-installation) und wird mit ihr installiert.
+Dieses Modul ist Bestandteil der [Omada Controller Library](../README.md#3-software-installation).
 
 ## 4. Einrichten der Instanzen in Symcon
+
+Unter `Instanz hinzufügen` ist das Modul über den Schnellfilter `Omada` zu finden (Hersteller `TP-Link`).
+
+![Instanz hinzufügen](../imgs/create.png)
 
 > [!TIP]
 > Instanzen dieses Moduls werden am einfachsten über den [Omada Konfigurator](../Omada%20Configurator/) angelegt. Er trägt Site-ID und MAC-Adresse ein und verbindet die Instanz mit der Omada IO.
@@ -100,6 +104,8 @@ IPS_ApplyChanges(12345);
 | 201  | Gerät am Controller nicht gefunden: Der Access Point fehlte in 3 Abfragen in Folge in der Geräteliste der Site |
 
 Taucht der Access Point wieder in der Geräteliste auf, wechselt die Instanz selbstständig zurück auf aktiv.
+
+![Konfiguration](imgs/config.png)
 
 ## 5. Statusvariablen
 
@@ -149,6 +155,14 @@ Werte des Verbindungszustands:
 
 ### Kachel Visualisierung
 
+![Kachel 7 × 4](imgs/tile_instance_7x4.png)
+
+![Kachel 3 × 2](imgs/tile_instance_3x2.png)
+
+![Kachel 1 × 1](imgs/tile_instance_1x1.png)
+
+![Darstellung Liste](imgs/tile_list.png)
+
 Die Instanz bringt eine eigene Kachel mit. Ab Symcon 9.1 lässt sie sich zusätzlich maximiert öffnen. Der Inhalt passt sich der Kachelgröße an:
 
 - **Kleinste Größe:** Anzahl der Clients und die Kanalauslastung je Funkband.
@@ -162,6 +176,8 @@ Die Instanz bringt eine eigene Kachel mit. Ab Symcon 9.1 lässt sie sich zusätz
 Ist ein Firmware-Update verfügbar, zeigt die Kachel die Schaltfläche `Firmware aktualisieren` (mit Sicherheitsabfrage).
 
 ### WebFront Visualisierung
+
+![WebFront](imgs/webfront.png)
 
 Im klassischen WebFront werden nur die Statusvariablen angezeigt, die eigene Kachel steht dort nicht zur Verfügung. Die Statusvariablen verwenden Font-Awesome-Symbole, die das klassische WebFront nicht anzeigt.
 
@@ -253,8 +269,6 @@ Startet das Online-Update auf die neueste Firmware aus der Cloud des Herstellers
 OMADA_StartFirmwareUpdate(12345);
 ```
 
-> [!NOTE]
-> Das Starten des Updates wurde noch nicht live getestet; die Anzeige der verfügbaren Firmware schon.
 
 ## 8. Aktionen
 

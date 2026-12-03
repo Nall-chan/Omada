@@ -91,7 +91,7 @@
     const blocked = Array.isArray(d.blocked) ? d.blocked : [];
     const total = counts.Online ? counts.Online.value : online.length;
     if (size === 'mini') {
-      return '<div class="kpi"><div class="big">' + total + '</div><div class="sub">' + OT.esc(OT.T('Clients online')) + '</div></div>';
+      return '<div class="kpi"><div class="big">' + total + '</div><div class="sub">' + OT.esc(OT.T('online')) + '</div></div>';
     }
     let head = '<div class="head"><span class="badge">' + total + ' ' + OT.esc(OT.T('Clients online')) + '</span>';
     if (counts.Wireless) head += '<span class="badge">' + OT.icon('wifi') + ' ' + counts.Wireless.value + '</span>';

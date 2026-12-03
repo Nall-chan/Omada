@@ -48,7 +48,7 @@ class OmadaSite extends IPSModuleStrict
     private const TileTexts = [
         '%d clients', 'Ch.', 'Port %d', 'Devices connected', 'No topology data yet', 'Switch off %s?', 'Switch on %s?',
         'Alerts', 'Unresolved', 'Resolved (last 24 h)', 'No unresolved alerts', 'No resolved alerts in the last 24 h',
-        'Not in the topology', 'Disconnected', 'Connected', 'Pending', 'Heartbeat missed', 'Isolated', 'Rebooting', 'Upgrading', 'Provisioning', 'Health'];
+        'Not in the topology', 'Disconnected', 'Connected', 'Pending', 'Heartbeat missed', 'Isolated', 'Rebooting', 'Upgrading', 'Provisioning', 'Health', 'Devices'];
 
     /** Seitengröße der SSID-Liste (Maximum der API). */
     private const SsidPageSize = 100;

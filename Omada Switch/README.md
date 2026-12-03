@@ -58,9 +58,13 @@ Fehlt der Switch drei Abfragen in Folge in der Geräteliste des Controllers, wec
 
 ## 3. Software-Installation
 
-Dieses Modul ist Bestandteil der Library [Omada Controller](../README.md). Über den Module Store ist die Library noch nicht verfügbar. Bis dahin kann sie im Module Control über die URL `https://github.com/Nall-chan/Omada` hinzugefügt werden.
+Dieses Modul ist Bestandteil der [Omada Controller Library](../README.md#3-software-installation).
 
 ## 4. Einrichten der Instanzen in Symcon
+
+Unter `Instanz hinzufügen` ist das Modul über den Schnellfilter `Omada` zu finden (Hersteller `TP-Link`).
+
+![Instanz hinzufügen](../imgs/create.png)
 
 > [!TIP]
 > Die Instanz sollte über den [Omada Konfigurator](../Omada%20Configurator/) angelegt werden. Er wählt anhand des Gerätetyps automatisch das passende Modul (Omada Switch oder Omada Agile Series Switch) und trägt Site-ID und MAC-Adresse ein.
@@ -128,10 +132,10 @@ Die Statusvariablen werden automatisch angelegt, sobald der Controller den jewei
 | LED                    | Led                | integer | LED-Einstellung, bedienbar: 0 = Aus, 1 = An, 2 = Site-Einstellung                                                                                                      |
 | PoE-Leistung           | PoePower           | float   | Aktuell abgegebene PoE-Leistung des Switches in W                                                                                                                      |
 | PoE-Leistung verfügbar | PoeRemain          | float   | Noch verfügbare PoE-Leistung des Switches in W                                                                                                                         |
-| Port n Verbindung      | Port\<n\>Link      | boolean | Link am Port: Getrennt/Verbunden                                                                                                                                       |
-| Port n PoE-Leistung    | Port\<n\>Poe       | float   | PoE-Leistung am Port in W (nur Ports mit PoE). Ist PoE am Port ausgeschaltet, steht hier 0 W                                                                           |
-| Port n PoE             | Port\<n\>PoeEnable | boolean | PoE am Port ein/aus, bedienbar (nur Ports mit PoE)                                                                                                                     |
-| Port n aktiv           | Port\<n\>Enable    | boolean | Port aktiviert/deaktiviert, bedienbar (nicht für Ports in einer Link-Aggregation)                                                                                      |
+| Port n Verbindung      | Port\<n\>Link      | boolean | Link am Port: Getrennt/Verbunden (nur mit Eigenschaft `PortLink`)                                                                                                                                       |
+| Port n PoE-Leistung    | Port\<n\>Poe       | float   | PoE-Leistung am Port in W (nur Ports mit PoE). Ist PoE am Port ausgeschaltet, steht hier 0 W (nur mit Eigenschaft `PortPoe`)                                                                           |
+| Port n PoE             | Port\<n\>PoeEnable | boolean | PoE am Port ein/aus, bedienbar (nur Ports mit PoE, nur mit Eigenschaft `PortPoeSwitch`)                                                                                                                     |
+| Port n aktiv           | Port\<n\>Enable    | boolean | Port aktiviert/deaktiviert, bedienbar (nicht für Ports in einer Link-Aggregation, nur mit Eigenschaft `PortSwitch`)                                                                                      |
 | Port n Empfangsrate    | Port\<n\>Rx        | float   | Empfangsrate am Port in Mbit/s (nur mit Eigenschaft `PortTraffic`)                                                                                                     |
 | Port n Senderate       | Port\<n\>Tx        | float   | Senderate am Port in Mbit/s (nur mit Eigenschaft `PortTraffic`)                                                                                                        |
 
@@ -162,7 +166,7 @@ Im Port-Fenster gibt es an PoE-Ports zusätzlich `PoE neu starten` (mit Sicherhe
 
 ### WebFront Visualisierung
 
-Im klassischen WebFront werden die Statusvariablen angezeigt, bedienbare Variablen (Ortung, LED, Port n PoE, Port n aktiv) können geschaltet werden. Die eigene Kachel steht dort nicht zur Verfügung. Die Symbole der Variablen sind Font-Awesome-Symbole, die das klassische WebFront nicht anzeigt.
+Im klassischen WebFront werden die Statusvariablen angezeigt, bedienbare Variablen (Ortung, LED sowie – wenn die Optionen gewählt sind – Port n PoE und Port n aktiv) können geschaltet werden. Die eigene Kachel steht dort nicht zur Verfügung. Die Symbole der Variablen sind Font-Awesome-Symbole, die das klassische WebFront nicht anzeigt.
 
 ## 7. PHP-Befehlsreferenz
 
@@ -275,7 +279,7 @@ OMADA_StartFirmwareUpdate(12345);
 ```
 
 > [!NOTE]
-> Das Starten des Updates wurde noch nicht live getestet; die Anzeige der verfügbaren Firmware schon.
+> Das Update wurde an einem Access Point live geprüft (gleicher Aufruf), an diesem Gerätetyp noch nicht.
 
 ## 8. Aktionen
 

@@ -119,7 +119,8 @@
             "Restart PoE": "PoE neu starten",
             "Restart PoE at port %d (%s)? The connected device is switched off briefly.": "PoE an Port %d (%s) neu starten? Das angeschlossene Gerät wird kurz ausgeschaltet.",
             "PoE restart failed at port %d: %s": "PoE-Neustart an Port %d fehlgeschlagen: %s",
-            "Port %d is protected.": "Port %d ist geschützt."
+            "Port %d is protected.": "Port %d ist geschützt.",
+            "Ports": "Ports"
         }
     }
 }

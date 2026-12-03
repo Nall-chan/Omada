@@ -34,6 +34,10 @@ button:disabled { cursor: default; }
 .kpi { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; min-height: 0; text-align: center; gap: 2px; }
 .kpi .big { font-size: clamp(24px, 13vmin, 50px); font-weight: 300; line-height: 1; }
 .kpi .sub { font-size: 12px; color: var(--muted); }
+/* 1×1: Die Visu zeigt den Titel oben über der Kachel – Inhalt darunter, Untertext einzeilig */
+.size-mini .kpi { justify-content: flex-end; padding-top: 22px; gap: 0; }
+.size-mini .kpi .big { font-size: clamp(18px, 11vmin, 34px); }
+.size-mini .kpi .sub { font-size: 10.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Kennzeichen */
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; background: var(--surface); white-space: nowrap; }
@@ -104,7 +108,11 @@ button.port:hover:not(:disabled) { border-color: var(--line); }
 .topo path { fill: none; stroke: var(--line); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .topo path.mesh { stroke-dasharray: 5 4; stroke: var(--accent); }
 .node { --ic: 34px; position: absolute; transform: translate(-50%, calc(var(--ic) / -2)); display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 120px; text-align: center; }
-.node .nicon { width: var(--ic); height: var(--ic); border-radius: 50%; display: grid; place-items: center; background: var(--card); border: 2px solid var(--disabled); font-size: 15px; }
+.node .ntext { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; }
+/* Kind direkt darunter: Beschriftung rechts neben dem Symbol, das Symbol bleibt auf dem Punkt */
+.node.side { transform: translate(calc(var(--ic) / -2), calc(var(--ic) / -2)); flex-direction: row; gap: 6px; max-width: none; text-align: left; }
+.node.side .ntext { align-items: flex-start; }
+.node .nicon { flex: none; width: var(--ic); height: var(--ic); border-radius: 50%; display: grid; place-items: center; background: var(--card); border: 2px solid var(--disabled); font-size: 15px; }
 .node.on .nicon { border-color: var(--ok); }
 .node.warn .nicon { border-color: var(--warn); }
 .node.err .nicon { border-color: var(--error); color: var(--error); }

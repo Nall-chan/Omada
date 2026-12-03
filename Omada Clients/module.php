@@ -38,7 +38,7 @@ class OmadaClients extends IPSModuleStrict
     use \Omada\Tile;
 
     /** Texte des Kachel-Skripts (libs/tile/clients.js). */
-    private const TileTexts = ['Clients online', 'Wireless', 'Wired', 'Guest', 'Present', 'Absent', 'Blocked', 'Block', 'Unblock', 'Reconnect', 'Port %d', 'Block %s?', 'Unblock %s?', 'Reconnect %s?', 'No clients', 'Search'];
+    private const TileTexts = ['Clients online', 'Wireless', 'Wired', 'Guest', 'Present', 'Absent', 'Blocked', 'Block', 'Unblock', 'Reconnect', 'Port %d', 'Block %s?', 'Unblock %s?', 'Reconnect %s?', 'No clients', 'Search', 'online'];
 
     /** Seitengröße der Client-Liste im Formular (Maximum der API). */
     private const PageSize = 1000;
@@ -105,7 +105,7 @@ class OmadaClients extends IPSModuleStrict
                     $this->SetPresence($Mac, $Present);
                 }
                 if ($this->ReadPropertyBoolean(Property::ClientDetails)) {
-                    $this->WriteDetails(ClientDetails::Values($List, array_keys($Tracked), time()), array_keys($Tracked));
+                    $this->WriteDetails(ClientDetails::Values($List, array_keys($Tracked), time()), $Tracked);
                 }
                 $this->Online = ClientList::Online($List);
                 $this->PushTile();
@@ -300,9 +300,9 @@ class OmadaClients extends IPSModuleStrict
             $Idents[] = $Connection;
             $Idents[] = $Signal;
             $Idents[] = $Since;
-            $this->RegisterVariableString($Connection, sprintf($this->Translate('%s: connected to'), $Name), ['PRESENTATION' => \Omada\Presentation::ValuePresentation, 'ICON' => 'network-wired'], $Position++);
-            $this->RegisterVariableInteger($Signal, sprintf($this->Translate('%s: signal'), $Name), ['PRESENTATION' => \Omada\Presentation::ValuePresentation, 'ICON' => 'wifi', 'SUFFIX' => ' dBm'], $Position++);
-            $this->RegisterVariableInteger($Since, sprintf($this->Translate('%s: online since'), $Name), ['PRESENTATION' => \Omada\Presentation::DateTime, 'DATE' => 1, 'MONTH_TEXT' => false, 'DAY_OF_THE_WEEK' => false, 'TIME' => 1], $Position++);
+            $this->RegisterVariableString($Connection, sprintf($this->Translate('%s: connected to'), $Name), ['PRESENTATION' => \Omada\Presentation::ValuePresentation, 'ICON' => 'network-wired'], $Position);
+            $Position += 3;
+            // Signal und online seit entstehen erst mit dem ersten Wert (WriteDetails), sonst stünde dort 0
         }
         // Unvollständige Liste (Zeilen ohne MAC): Variablen nicht löschen, der Nutzer verlöre sonst alle.
         if (!Presence::IsComplete($this->ReadPropertyString(Property::Tracked))) {
@@ -321,12 +321,15 @@ class OmadaClients extends IPSModuleStrict
      * Schreibt die Details der überwachten Clients; abwesende Clients zeigen „Offline“, Signal und Startzeit behalten ihren Wert.
      *
      * @param array $Details Ergebnis von ClientDetails::Values (nur Clients, die online sind)
-     * @param array $Macs    alle überwachten MACs
+     * @param array $Tracked alle überwachten Clients (MAC => Name)
      */
-    private function WriteDetails(array $Details, array $Macs): void
+    private function WriteDetails(array $Details, array $Tracked): void
     {
-        foreach ($Macs as $Mac) {
+        $Position = ClientDetails::Position;
+        foreach ($Tracked as $Mac => $Name) {
             [$Connection, $Signal, $Since] = ClientDetails::Idents($Mac);
+            $Base = $Position;
+            $Position += 3;
             if (!@$this->GetIDForIdent($Connection)) {
                 continue;
             }
@@ -336,11 +339,19 @@ class OmadaClients extends IPSModuleStrict
             }
             $this->SetValue($Connection, ClientDetails::ConnectionText($Details[$Mac], $this->Translate('Port %d')));
             if ($Details[$Mac]['rssi'] !== null) {
+                if (!@$this->GetIDForIdent($Signal)) {
+                    $this->RegisterVariableInteger($Signal, sprintf($this->Translate('%s: signal'), $Name), ['PRESENTATION' => \Omada\Presentation::ValuePresentation, 'ICON' => 'wifi', 'SUFFIX' => ' dBm'], $Base + 1);
+                }
                 $this->SetValue($Signal, $Details[$Mac]['rssi']);
             }
             $New = $Details[$Mac]['since'];
-            if (($New !== null) && (abs($this->GetValue($Since) - $New) >= ClientDetails::SinceTolerance)) {
-                $this->SetValue($Since, $New);
+            if ($New !== null) {
+                if (!@$this->GetIDForIdent($Since)) {
+                    $this->RegisterVariableInteger($Since, sprintf($this->Translate('%s: online since'), $Name), ['PRESENTATION' => \Omada\Presentation::DateTime, 'DATE' => 1, 'MONTH_TEXT' => false, 'DAY_OF_THE_WEEK' => false, 'TIME' => 1], $Base + 2);
+                }
+                if (abs($this->GetValue($Since) - $New) >= ClientDetails::SinceTolerance) {
+                    $this->SetValue($Since, $New);
+                }
             }
         }
     }
