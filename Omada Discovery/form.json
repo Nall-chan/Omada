@@ -47,13 +47,14 @@
                         "caption": "No Omada Controller was found!"
                     },
                     {
-                        "name": "ErrorText",
                         "type": "Label",
-                        "caption": "This can be due to the network environment,\r\nsince Symcon is operated behind a NAT."
+                        "caption": "The controller answers broadcasts on UDP port 27001 only in its own network segment.\r\nA firewall must not block UDP port 27001 or the controller's response."
                     },
                     {
+                        "name": "ErrorNAT",
                         "type": "Label",
-                        "caption": "The controller answers broadcasts on UDP port 27001 only in its own network segment."
+                        "visible": false,
+                        "caption": "Symcon is operated behind a NAT (special switch NATSupport); broadcasts do not reach the controller from there."
                     }
                 ]
             }

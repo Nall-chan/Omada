@@ -55,7 +55,7 @@ Unter `Instanz hinzufügen` ist das Modul über den Schnellfilter `Omada` zu fin
 Die Discovery hat keine Eigenschaften. Die gefundenen Controller erscheinen beim Öffnen der Instanz in der Liste und können dort mit `Erstellen` angelegt werden. Anschließend in der Omada IO die Zugangsdaten eintragen und die Instanz aktivieren.
 
 > [!NOTE]
-> Der Controller beantwortet die Suche nur im eigenen Netzsegment (Broadcast). Läuft Symcon in einem anderen Netz, hinter NAT oder in einem Container ohne Host-Netzwerk, findet die Discovery keinen Controller. Die Omada IO wird dann von Hand angelegt.
+> Der Controller beantwortet die Suche nur im eigenen Netzsegment (Broadcast). Läuft Symcon in einem anderen Netz, hinter NAT oder in einem Container ohne Host-Netzwerk oder blockiert eine Firewall UDP-Port 27001, findet die Discovery keinen Controller. Die Omada IO wird dann von Hand angelegt.
 
 ![Konfiguration](imgs/config.png)
 

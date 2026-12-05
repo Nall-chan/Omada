@@ -1,0 +1,12 @@
+# OpenSSL-Konfiguration fuer die Schluesselerzeugung der Omada Discovery
+# (Symcon bringt nicht auf jedem System eine nutzbare openssl.cnf mit).
+default_md = sha256
+
+[ req ]
+default_bits = 2048
+default_md = sha256
+distinguished_name = req_DN
+prompt = no
+
+[ req_DN ]
+commonName = Omada Discovery

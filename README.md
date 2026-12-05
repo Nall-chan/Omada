@@ -141,6 +141,10 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 
 ### 2. Changelog
 
+Version 0.91:
+
+- Omada Discovery: Die Suche erzeugt ihren Schlüssel jetzt mit einer eigenen OpenSSL-Konfiguration (scheiterte auf Systemen ohne nutzbare `openssl.cnf`). Kann die Suche nicht starten, nennt das Formular den Grund statt „kein Controller gefunden“; der Hinweis auf NAT erscheint nur noch, wenn der Spezialschalter `NATSupport` gesetzt ist.
+
 Version 0.90:
 
 - Erste veröffentlichte Version (Testphase).

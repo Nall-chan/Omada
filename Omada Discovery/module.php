@@ -53,7 +53,8 @@ class OmadaDiscovery extends IPSModuleStrict
                 'host' => \Omada\Api\Protocol::NormalizeHost((string) IPS_GetProperty($InstanceId, \Omada\IO\Property::Host))
             ];
         }
-        $Controllers = $this->Search();
+        $Error = null;
+        $Controllers = $this->Search($Error);
         $FoundIps = array_column($Controllers, 'ip');
         $Values = [];
         foreach ($Controllers as $Controller) {
@@ -101,8 +102,15 @@ class OmadaDiscovery extends IPSModuleStrict
                 'instanceID' => $InstanceId
             ];
         }
-        if (count($Values) === 0) {
+        if ($Error !== null) {
+            // Suche nicht möglich: nur den Grund melden, die Hinweise zum Netzwerk träfen nicht zu
             $Form['actions'][1]['visible'] = true;
+            $Form['actions'][1]['popup']['items'][0]['caption'] = $Error;
+            $Form['actions'][1]['popup']['items'][1]['visible'] = false;
+        } elseif (count($Values) === 0) {
+            $Form['actions'][1]['visible'] = true;
+            // Hinweis auf NAT nur, wenn Symcon laut Spezialschalter hinter einem NAT läuft
+            $Form['actions'][1]['popup']['items'][2]['visible'] = (bool) IPS_GetOption('NATSupport');
         }
         $Form['actions'][0]['values'] = $Values;
         return json_encode($Form);
@@ -111,19 +119,21 @@ class OmadaDiscovery extends IPSModuleStrict
     /**
      * Sendet die Suchanfrage per Broadcast und sammelt die Antworten.
      *
+     * @param string|null $Error Grund, falls die Suche nicht möglich war (sonst null)
+     *
      * @return array Omada-ID => Daten des Controllers
      */
-    private function Search(): array
+    private function Search(?string &$Error): array
     {
-        $Key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $Key = $this->CreateKey($Error);
         if ($Key === false) {
-            $this->SendDebug('Search', $this->Translate('Symcon could not create a key for the search (OpenSSL).'), 0);
             return [];
         }
         $Request = Discovery::Request((string) openssl_pkey_get_details($Key)['key']);
         $Socket = @socket_create(AF_INET, SOCK_DGRAM, SOL_UDP);
         if ($Socket === false) {
-            $this->SendDebug('Search', socket_strerror(socket_last_error()), 0);
+            $Error = $this->Translate('Symcon could not open a UDP socket for the search.') . "\r\n" . socket_strerror(socket_last_error());
+            $this->SendDebug('Search', $Error, 0);
             return [];
         }
         socket_set_option($Socket, SOL_SOCKET, SO_BROADCAST, 1);
@@ -153,5 +163,43 @@ class OmadaDiscovery extends IPSModuleStrict
         }
         socket_close($Socket);
         return $Found;
+    }
+
+    /**
+     * Erzeugt das RSA-Schlüsselpaar für die Suche.
+     * Ohne nutzbare openssl.cnf scheitert openssl_pkey_new, daher immer mit der Konfiguration der Library
+     * (wie BoschSHC); nur falls diese nicht lesbar ist, mit der Standardkonfiguration des Systems.
+     *
+     * @param string|null $Error Grund samt OpenSSL-Meldungen, falls kein Schlüssel erzeugt werden konnte
+     */
+    private function CreateKey(?string &$Error): \OpenSSLAsymmetricKey|false
+    {
+        $Options = ['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA];
+        $Key = openssl_pkey_new($Options + ['config' => dirname(__DIR__) . '/libs/openssl.cnf']);
+        if ($Key === false) {
+            $Messages = $this->OpenSslErrors();
+            $this->SendDebug('CreateKey', implode("\r\n", $Messages), 0);
+            $Key = openssl_pkey_new($Options);
+            if ($Key === false) {
+                $Messages = array_unique(array_merge($Messages, $this->OpenSslErrors()));
+                $Error = $this->Translate('Symcon could not create a key for the search (OpenSSL).') . "\r\n" . implode("\r\n", $Messages);
+                $this->SendDebug('CreateKey', $Error, 0);
+            }
+        }
+        return $Key;
+    }
+
+    /**
+     * Liest die gesammelten OpenSSL-Fehlermeldungen aus (und leert die Liste).
+     *
+     * @return string[]
+     */
+    private function OpenSslErrors(): array
+    {
+        $Messages = [];
+        while (($Message = openssl_error_string()) !== false) {
+            $Messages[] = $Message;
+        }
+        return $Messages;
     }
 }
