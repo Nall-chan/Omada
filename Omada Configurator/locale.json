@@ -3,6 +3,9 @@
         "de": {
             "Omada Configurator": "Omada Konfigurator",
             "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:",
+            "The configurator is not connected to an Omada IO.": "Der Konfigurator ist mit keiner Omada IO verbunden.",
+            "The Omada IO is not active.\r\nPlease enter the credentials there and open the connection.": "Die Omada IO ist nicht aktiv.\r\nBitte dort die Zugangsdaten eintragen und die Verbindung öffnen.",
+            "Open Omada IO": "Omada IO öffnen",
             "Instance has no active parent.": "Instanz hat keine aktive übergeordnete Instanz.",
             "Invalid answer from IO.": "Ungültige Antwort von der IO.",
             "Name": "Name",

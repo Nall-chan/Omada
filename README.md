@@ -141,6 +141,10 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 
 ### 2. Changelog
 
+Version 0.93:
+
+- Omada Konfigurator: Ist die Omada IO nicht aktiv (z. B. direkt nach dem Anlegen über die Discovery), nennt der Hinweis das jetzt und bietet den Knopf „Omada IO öffnen“. Ohne verbundene Omada IO erscheint ein eigener Hinweis.
+
 Version 0.92:
 
 - Omada Discovery: Legt jetzt den Omada Konfigurator samt Omada IO und UDP Socket an (bisher nur die Omada IO) und ordnet vorhandene Konfiguratoren über die Omada-ID ihrer IO zu. Omada IO ohne Konfigurator erscheinen grün; `Erstellen` legt den Konfigurator an der vorhandenen IO an.

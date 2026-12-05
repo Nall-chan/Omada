@@ -69,8 +69,13 @@ class OmadaConfigurator extends IPSModuleStrict
             return json_encode($Form);
         }
         $Splitter = IPS_GetInstance($this->InstanceID)['ConnectionID'];
-        if (($Splitter === 0) || !$this->HasActiveParent()) {
-            $this->ShowError($Form, $this->Translate('Instance has no active parent.'));
+        if ($Splitter === 0) {
+            $this->ShowError($Form, $this->Translate('The configurator is not connected to an Omada IO.'));
+            return json_encode($Form);
+        }
+        if (!$this->HasActiveParent()) {
+            // IO vorhanden, aber nicht aktiv (z. B. frisch von der Discovery angelegt): Hinweis mit Sprung zur IO
+            $this->ShowError($Form, $this->Translate("The Omada IO is not active.\r\nPlease enter the credentials there and open the connection."), $Splitter);
             return json_encode($Form);
         }
 
@@ -222,17 +227,24 @@ class OmadaConfigurator extends IPSModuleStrict
 
     /**
      * Ergänzt einen Hinweis-Dialog im Formular (nur einmal).
+     *
+     * @param int $OpenObjectId Instanz, die ein zusätzlicher Knopf im Dialog öffnet (0 = kein Knopf)
      */
-    private function ShowError(array &$Form, string $Message): void
+    private function ShowError(array &$Form, string $Message, int $OpenObjectId = 0): void
     {
         foreach ($Form['actions'] as $Action) {
             if (($Action['type'] ?? '') === 'PopupAlert') {
                 return;
             }
         }
+        $Items = [['type' => 'Label', 'caption' => $Message]];
+        if ($OpenObjectId > 0) {
+            // Knopf, der die genannte Instanz (Omada IO) öffnet
+            $Items[] = ['type' => 'OpenObjectButton', 'caption' => $this->Translate('Open Omada IO'), 'objectID' => $OpenObjectId];
+        }
         $Form['actions'][] = [
             'type'  => 'PopupAlert',
-            'popup' => ['items' => [['type' => 'Label', 'caption' => $Message]]]
+            'popup' => ['items' => $Items]
         ];
     }
 }
