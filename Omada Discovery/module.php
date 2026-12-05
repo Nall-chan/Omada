@@ -37,7 +37,10 @@ class OmadaDiscovery extends IPSModuleStrict
 
     /**
      * Interne Funktion des SDK.
-     * Sucht die Controller und gleicht sie über die Omada-ID mit den vorhandenen Omada IO Instanzen ab (jede Omada-ID ist eindeutig).
+     * Sucht die Controller und gleicht sie über die Omada-ID mit den vorhandenen Omada Konfiguratoren ab
+     * (Omada-ID der Omada IO, an der der Konfigurator hängt; jede Omada-ID ist eindeutig).
+     * Angelegt wird die Kette Konfigurator → Omada IO → UDP Socket (Syslog).
+     * Omada IO ohne Konfigurator erscheinen grün: Erstellen legt nur den Konfigurator an und verbindet ihn mit der vorhandenen IO.
      */
     public function GetConfigurationForm(): string
     {
@@ -45,13 +48,32 @@ class OmadaDiscovery extends IPSModuleStrict
         if ($this->GetStatus() === IS_CREATING) {
             return json_encode($Form);
         }
-        // Vorhandene Omada IO: Omada-ID aus der Eigenschaft (leer = nicht eingetragen) und Adresse
-        $Existing = [];
+        // Vorhandene Omada IO: Omada-ID aus der Eigenschaft (leer = nicht eingetragen) und Adresse,
+        // dazu die gespeicherten Rohwerte für die create-Kette (Symcon verwendet die IO nur bei gleicher Konfiguration weiter)
+        $Ios = [];
         foreach (IPS_GetInstanceListByModuleID(GUID::IO) as $InstanceId) {
-            $Existing[$InstanceId] = [
-                'id'   => strtolower(trim((string) IPS_GetProperty($InstanceId, \Omada\IO\Property::OmadaId))),
-                'host' => \Omada\Api\Protocol::NormalizeHost((string) IPS_GetProperty($InstanceId, \Omada\IO\Property::Host))
+            $RawId = (string) IPS_GetProperty($InstanceId, \Omada\IO\Property::OmadaId);
+            $RawHost = (string) IPS_GetProperty($InstanceId, \Omada\IO\Property::Host);
+            // UDP Socket der IO mit seinen gespeicherten Werten, ohne Socket die Standardwerte
+            $Socket = ['Open' => true, 'BindPort' => \Omada\IO\Syslog::DefaultPort];
+            $SocketId = IPS_GetInstance($InstanceId)['ConnectionID'];
+            if (($SocketId > 0) && (IPS_GetInstance($SocketId)['ModuleInfo']['ModuleID'] === GUID::UdpSocket)) {
+                $Socket = ['Open' => (bool) IPS_GetProperty($SocketId, 'Open'), 'BindPort' => (int) IPS_GetProperty($SocketId, 'BindPort')];
+            }
+            $Ios[$InstanceId] = [
+                'id'     => strtolower(trim($RawId)),
+                'host'   => \Omada\Api\Protocol::NormalizeHost($RawHost),
+                'config' => [\Omada\IO\Property::Host => $RawHost, \Omada\IO\Property::OmadaId => $RawId],
+                'socket' => $Socket
             ];
+        }
+        // Vorhandene Konfiguratoren mit Omada-ID und Adresse ihrer Omada IO (ohne IO: leer)
+        $Existing = [];
+        $Unused = $Ios; // Omada IO ohne Konfigurator
+        foreach (IPS_GetInstanceListByModuleID(GUID::Configurator) as $InstanceId) {
+            $Parent = IPS_GetInstance($InstanceId)['ConnectionID'];
+            $Existing[$InstanceId] = $Ios[$Parent] ?? ['id' => '', 'host' => ''];
+            unset($Unused[$Parent]);
         }
         $Error = null;
         $Controllers = $this->Search($Error);
@@ -67,6 +89,11 @@ class OmadaDiscovery extends IPSModuleStrict
                 'instanceID' => 0,
                 'create'     => [
                     [
+                        'moduleID'      => GUID::Configurator,
+                        'configuration' => new stdClass(),
+                        'name'          => sprintf($this->Translate('Omada Configurator (%s)'), $Controller['name'] ?? $Controller['ip'])
+                    ],
+                    [
                         'moduleID'      => GUID::IO,
                         'configuration' => [
                             \Omada\IO\Property::Host    => $Host,
@@ -80,7 +107,7 @@ class OmadaDiscovery extends IPSModuleStrict
                     ]
                 ]
             ];
-            // Die erste Omada IO mit dieser Omada-ID gehört zum Controller, weitere erscheinen unten als überzählig.
+            // Der erste Konfigurator an einer Omada IO mit dieser Omada-ID gehört zum Controller, weitere erscheinen unten als überzählig.
             foreach ($Existing as $InstanceId => $Io) {
                 if ($Io['id'] === strtolower($Controller['id'])) {
                     unset($Existing[$InstanceId]);
@@ -89,9 +116,31 @@ class OmadaDiscovery extends IPSModuleStrict
                     break;
                 }
             }
+            // Ohne Konfigurator, aber mit Omada IO dieser Omada-ID: nur den Konfigurator an der vorhandenen IO anlegen
+            if ($Row['instanceID'] === 0) {
+                foreach ($Unused as $IoId => $Io) {
+                    if ($Io['id'] === strtolower($Controller['id'])) {
+                        unset($Unused[$IoId]);
+                        $Row['create'] = $this->ChainForIo($Io, $Row['name']);
+                        break;
+                    }
+                }
+            }
             $Values[] = $Row;
         }
-        // Übrige Omada IO (ohne oder mit abweichender Omada-ID oder doppelt): ohne create, damit rot markiert
+        // Übrige Omada IO ohne Konfigurator: grün, Erstellen legt den Konfigurator an der vorhandenen IO an
+        foreach ($Unused as $IoId => $Io) {
+            $Ip = (string) parse_url($Io['host'], PHP_URL_HOST);
+            $Values[] = [
+                'IPAddress'  => $Ip,
+                'name'       => IPS_GetName($IoId),
+                'model'      => '',
+                'version'    => in_array($Ip, $FoundIps, true) ? '' : $this->Translate('Not found'),
+                'instanceID' => 0,
+                'create'     => $this->ChainForIo($Io, IPS_GetName($IoId))
+            ];
+        }
+        // Übrige Konfiguratoren (IO ohne oder mit abweichender Omada-ID, ohne IO oder doppelt): ohne create, damit rot markiert
         foreach ($Existing as $InstanceId => $Io) {
             $Ip = (string) parse_url($Io['host'], PHP_URL_HOST);
             $Values[] = [
@@ -114,6 +163,33 @@ class OmadaDiscovery extends IPSModuleStrict
         }
         $Form['actions'][0]['values'] = $Values;
         return json_encode($Form);
+    }
+
+    /**
+     * create-Kette für einen Konfigurator an einer vorhandenen Omada IO.
+     * Die Kette ist vollständig (Konfigurator → Omada IO → UDP Socket); IO und Socket stehen mit ihrer
+     * gespeicherten Konfiguration darin, damit Symcon die vorhandenen Instanzen weiterverwendet.
+     *
+     * @param array  $Io   Eintrag aus der Liste der Omada IO (mit 'config' und 'socket')
+     * @param string $Name Bezeichnung für den Namen des Konfigurators
+     */
+    private function ChainForIo(array $Io, string $Name): array
+    {
+        return [
+            [
+                'moduleID'      => GUID::Configurator,
+                'configuration' => new stdClass(),
+                'name'          => sprintf($this->Translate('Omada Configurator (%s)'), $Name)
+            ],
+            [
+                'moduleID'      => GUID::IO,
+                'configuration' => $Io['config']
+            ],
+            [
+                'moduleID'      => GUID::UdpSocket,
+                'configuration' => $Io['socket']
+            ]
+        ];
     }
 
     /**

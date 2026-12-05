@@ -11,6 +11,7 @@
             "Model": "Modell",
             "Omada ID": "Omada-ID",
             "Omada IO (%s)": "Omada IO (%s)",
+            "Omada Configurator (%s)": "Omada Konfigurator (%s)",
             "Not found": "Nicht gefunden",
             "Symcon could not create a key for the search (OpenSSL).": "Symcon konnte keinen Schlüssel für die Suche erzeugen (OpenSSL).",
             "Symcon could not open a UDP socket for the search.": "Symcon konnte keinen UDP-Socket für die Suche öffnen.",

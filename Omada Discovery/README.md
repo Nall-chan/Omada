@@ -12,7 +12,7 @@
 Suche nach Omada Controllern im Netzwerk.
 
 > [!TIP]
-> Die Discovery ist der einfachste Weg, die [Omada IO](../Omada%20IO/) anzulegen. Danach werden dort nur noch die Zugangsdaten eingetragen.
+> Die Discovery ist der einfachste Weg, den [Omada Konfigurator](../Omada%20Configurator/) samt [Omada IO](../Omada%20IO/) anzulegen. Danach werden in der Omada IO nur noch die Zugangsdaten eingetragen.
 
 ## Inhaltsverzeichnis <!-- omit in toc -->
 
@@ -33,8 +33,9 @@ Suche nach Omada Controllern im Netzwerk.
 
 - Sucht Omada Controller (Software-, Hardware-Controller) im lokalen Netz, auf dieselbe Weise wie die Omada-App: Broadcast an UDP-Port 27001, die Antwort des Controllers ist verschlüsselt und wird mit einem bei jeder Suche neu erzeugten Schlüssel gelesen.
 - Zeigt je Controller IP-Adresse, Name, Modell und Version an.
-- Legt die [Omada IO](../Omada%20IO/) an: Adresse (`https://<IP>:<HTTPS-Port>`) und Omada-ID sind vorausgefüllt, dazu ein UDP Socket (Port 5514) für Syslog.
-- Ordnet vorhandene Omada IO Instanzen über die Omada-ID zu (Eigenschaft `Omada-ID` der IO), denn jede Omada-ID ist eindeutig. Weitere Omada IO Instanzen mit derselben oder ohne eingetragene Omada-ID erscheinen rot ohne Zuordnung; antwortet unter ihrer Adresse kein Controller, steht dort `Nicht gefunden`.
+- Legt den [Omada Konfigurator](../Omada%20Configurator/) an, dazu die [Omada IO](../Omada%20IO/) mit vorausgefüllter Adresse (`https://<IP>:<HTTPS-Port>`) und Omada-ID sowie einen UDP Socket (Port 5514) für Syslog.
+- Ordnet vorhandene Konfiguratoren über die Omada-ID ihrer Omada IO zu (Eigenschaft `Omada-ID` der IO), denn jede Omada-ID ist eindeutig. Weitere Konfiguratoren an einer IO mit derselben oder ohne eingetragene Omada-ID erscheinen rot ohne Zuordnung; antwortet unter der Adresse ihrer IO kein Controller, steht dort `Nicht gefunden`.
+- Omada IO Instanzen ohne Konfigurator erscheinen grün (bei passender Omada-ID in der Zeile des Controllers): `Erstellen` legt dann nur den Konfigurator an und verbindet ihn mit der vorhandenen IO.
 
 Die Suche dauert etwa 2 Sekunden. Die Gerätesuche der Konsole fragt die Discovery höchstens alle 5 Minuten ab.
 
@@ -52,7 +53,7 @@ Unter `Instanz hinzufügen` ist das Modul über den Schnellfilter `Omada` zu fin
 
 ![Instanz hinzufügen](../imgs/create.png)
 
-Die Discovery hat keine Eigenschaften. Die gefundenen Controller erscheinen beim Öffnen der Instanz in der Liste und können dort mit `Erstellen` angelegt werden. Anschließend in der Omada IO die Zugangsdaten eintragen und die Instanz aktivieren.
+Die Discovery hat keine Eigenschaften. Die gefundenen Controller erscheinen beim Öffnen der Instanz in der Liste und können dort mit `Erstellen` angelegt werden. Anschließend in der Omada IO die Zugangsdaten eintragen und die Instanz aktivieren; im Omada Konfigurator werden danach Site, Geräte und Clients angelegt.
 
 > [!NOTE]
 > Der Controller beantwortet die Suche nur im eigenen Netzsegment (Broadcast). Läuft Symcon in einem anderen Netz, hinter NAT oder in einem Container ohne Host-Netzwerk oder blockiert eine Firewall UDP-Port 27001, findet die Discovery keinen Controller. Die Omada IO wird dann von Hand angelegt.
