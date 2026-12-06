@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 eval('declare(strict_types=1);namespace OmadaClients {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/BufferHelper.php') . '}');
+eval('declare(strict_types=1);namespace OmadaClients {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/ParentIOHelper.php') . '}');
 
 require_once dirname(__DIR__) . '/libs/OmadaLib.php';
 require_once dirname(__DIR__) . '/libs/OmadaTile.php';
@@ -30,10 +31,15 @@ use Omada\HTTP;
  *
  * @property array $Online Online-Clients kompakt (ClientList::Online)
  * @property array $Blocked gesperrte Clients (ClientList::Blocked)
+ * @property int $ParentID ID der verbundenen Omada IO (ParentIOHelper)
  */
 class OmadaClients extends IPSModuleStrict
 {
     use \OmadaClients\BufferHelper;
+    use \OmadaClients\InstanceStatus {
+        \OmadaClients\InstanceStatus::MessageSink as IOMessageSink;
+        \OmadaClients\InstanceStatus::RequestAction as IORequestAction;
+    }
     use \Omada\RequestToIO;
     use \Omada\Tile;
 
@@ -56,6 +62,7 @@ class OmadaClients extends IPSModuleStrict
         $this->RegisterTimer(Api::Timer, 0, 'OMADA_UpdateBlockedClients($_IPS["TARGET"]);');
         $this->Online = [];
         $this->Blocked = [];
+        $this->ParentID = 0;
     }
 
     /**
@@ -65,6 +72,10 @@ class OmadaClients extends IPSModuleStrict
     {
         //Never delete this line!
         parent::ApplyChanges();
+        // Verbinden, Trennen und Status der Omada IO beobachten (IOChangeState).
+        $this->RegisterMessage($this->InstanceID, FM_CONNECT);
+        $this->RegisterMessage($this->InstanceID, FM_DISCONNECT);
+        $this->RegisterParent();
         $this->Online = [];
         $this->Blocked = [];
         $this->RegisterTile();
@@ -76,8 +87,8 @@ class OmadaClients extends IPSModuleStrict
             $this->SetStatus(IS_INACTIVE);
             return;
         }
-        // Gesperrte Clients kurz nach dem Start, danach im eigenen Intervall lesen.
-        $this->SetTimerInterval(Api::Timer, 2000);
+        // Gesperrte Clients kurz nach dem Start, danach im eigenen Intervall lesen; nur bei aktiver Omada IO.
+        $this->SetTimerInterval(Api::Timer, $this->HasActiveParent() ? Api::StartDelay : 0);
         foreach (Variables::Definitions as $Ident => [$Name, $Position, $Icon]) {
             $this->RegisterVariableInteger($Ident, $this->Translate($Name), Variables::Presentation($Icon), $Position);
         }
@@ -85,6 +96,14 @@ class OmadaClients extends IPSModuleStrict
         // Nur Client-Liste und Ereignisse der eigenen Site von der IO empfangen.
         $this->SetReceiveDataFilter('.*"' . Flow::SiteId . '":"' . preg_quote($SiteId, '/') . '".*"' . Flow::Type . '":"(' . Flow::TypeClients . '|' . Flow::TypeEvent . ')".*');
         $this->SetStatus(IS_ACTIVE);
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     */
+    public function MessageSink(int $TimeStamp, int $SenderID, int $Message, array $Data): void
+    {
+        $this->IOMessageSink($TimeStamp, $SenderID, $Message, $Data);
     }
 
     /**
@@ -133,6 +152,9 @@ class OmadaClients extends IPSModuleStrict
      */
     public function RequestAction(string $Ident, mixed $Value): void
     {
+        if ($this->IORequestAction($Ident, $Value)) {
+            return;
+        }
         if ($this->ProcessTileAction($Ident, $Value)) {
             return;
         }
@@ -182,7 +204,8 @@ class OmadaClients extends IPSModuleStrict
      */
     public function UpdateBlockedClients(): bool
     {
-        $this->SetTimerInterval(Api::Timer, Api::Interval * 1000);
+        // Ohne aktive Omada IO keine zyklische Abfrage; ein Aufruf von Hand meldet den Fehler weiterhin.
+        $this->SetTimerInterval(Api::Timer, $this->HasActiveParent() ? Api::Interval * 1000 : 0);
         $SiteId = $this->ReadPropertyString(Property::SiteId);
         if ($SiteId === '') {
             echo $this->Translate('Site ID is required.') . PHP_EOL;
@@ -235,6 +258,18 @@ class OmadaClients extends IPSModuleStrict
         }
         unset($Element);
         return json_encode($Form);
+    }
+
+    /**
+     * Statuswechsel der Omada IO: gesperrte Clients nur bei aktiver IO zyklisch lesen.
+     */
+    protected function IOChangeState(int $State): void
+    {
+        if (($State === IS_ACTIVE) && ($this->ReadPropertyString(Property::SiteId) !== '')) {
+            $this->SetTimerInterval(Api::Timer, Api::StartDelay);
+        } else {
+            $this->SetTimerInterval(Api::Timer, 0);
+        }
     }
     /**
      * Daten der Kachel: Zähler, Anwesenheit der überwachten Clients, Online-Liste und gesperrte Clients.

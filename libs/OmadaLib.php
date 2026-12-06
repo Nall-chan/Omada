@@ -566,6 +566,9 @@ namespace Omada\Clients
         /** Intervall der Abfrage gesperrter Clients in Sekunden. */
         public const Interval = 300;
 
+        /** Verzögerung der ersten Abfrage gesperrter Clients in Millisekunden. */
+        public const StartDelay = 2000;
+
         /** Aktionen der Kachel (Wert = MAC). */
         public const TileBlock = 'TileBlock';
         public const TileUnblock = 'TileUnblock';

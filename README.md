@@ -143,6 +143,7 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 
 Version 0.93:
 
+- Omada Site, Omada Clients und Geräte: Ist die Omada IO nicht aktiv oder getrennt, ruhen die zyklischen Abfragen (bisher jede Minute die Meldung „Instanz hat keine aktive übergeordnete Instanz“ im Log). Sobald die Omada IO wieder aktiv ist, laufen sie von selbst weiter.
 - Omada Konfigurator: Ist die Omada IO nicht aktiv (z. B. direkt nach dem Anlegen über die Discovery), nennt der Hinweis das jetzt und bietet den Knopf „Omada IO öffnen“. Ohne verbundene Omada IO erscheint ein eigener Hinweis.
 
 Version 0.92:

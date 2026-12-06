@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 eval('declare(strict_types=1);namespace OmadaSite {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/BufferHelper.php') . '}');
 eval('declare(strict_types=1);namespace OmadaSite {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/DebugHelper.php') . '}');
+eval('declare(strict_types=1);namespace OmadaSite {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/ParentIOHelper.php') . '}');
 
 require_once dirname(__DIR__) . '/libs/OmadaLib.php';
 require_once dirname(__DIR__) . '/libs/OmadaTile.php';
@@ -35,11 +36,16 @@ use Omada\Site\Variables;
  * @property array $AlertList Alarme für die Kachel ['open' => ungelöst, 'recent' => gelöst der letzten 24 h]
  * @property int $TopologyRefresh Zeitpunkt des zuletzt angeforderten Neuaufbaus der Topologie
  * @property int $HealthTime Zeitpunkt der letzten Health-Abfrage
+ * @property int $ParentID ID der verbundenen Omada IO (ParentIOHelper)
  */
 class OmadaSite extends IPSModuleStrict
 {
     use \OmadaSite\BufferHelper;
     use \OmadaSite\DebugHelper;
+    use \OmadaSite\InstanceStatus {
+        \OmadaSite\InstanceStatus::MessageSink as IOMessageSink;
+        \OmadaSite\InstanceStatus::RequestAction as IORequestAction;
+    }
     use \Omada\RequestToIO;
     use \Omada\VariableWriter;
     use \Omada\Tile;
@@ -69,6 +75,7 @@ class OmadaSite extends IPSModuleStrict
         $this->AlertList = [];
         $this->TopologyRefresh = 0;
         $this->HealthTime = 0;
+        $this->ParentID = 0;
     }
 
     /**
@@ -78,6 +85,10 @@ class OmadaSite extends IPSModuleStrict
     {
         //Never delete this line!
         parent::ApplyChanges();
+        // Verbinden, Trennen und Status der Omada IO beobachten (IOChangeState).
+        $this->RegisterMessage($this->InstanceID, FM_CONNECT);
+        $this->RegisterMessage($this->InstanceID, FM_DISCONNECT);
+        $this->RegisterParent();
         $this->Names = [];
         $this->Devices = [];
         $this->Topology = [];
@@ -96,7 +107,16 @@ class OmadaSite extends IPSModuleStrict
         // Nur Daten der eigenen Site von der IO empfangen.
         $this->SetReceiveDataFilter('.*"' . Flow::SiteId . '":"' . preg_quote($SiteId, '/') . '".*');
         $this->SetStatus(IS_ACTIVE);
-        $this->SetTimerInterval(Timer::Update, Timer::EventDelay);
+        // Zyklische Abfrage nur bei aktiver Omada IO; sonst startet sie IOChangeState.
+        $this->SetTimerInterval(Timer::Update, $this->HasActiveParent() ? Timer::EventDelay : 0);
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     */
+    public function MessageSink(int $TimeStamp, int $SenderID, int $Message, array $Data): void
+    {
+        $this->IOMessageSink($TimeStamp, $SenderID, $Message, $Data);
     }
 
     /**
@@ -124,7 +144,7 @@ class OmadaSite extends IPSModuleStrict
                 $this->WriteValues(SiteData::EventValues($Data[Flow::Data] ?? [], $this->BufferArray('Names')));
                 $this->PushTile();
                 // Übersicht kurz nach dem Ereignis aktualisieren.
-                $this->SetTimerInterval(Timer::Update, Timer::EventDelay);
+                $this->StartUpdateTimer();
                 break;
         }
         return '';
@@ -135,6 +155,9 @@ class OmadaSite extends IPSModuleStrict
      */
     public function RequestAction(string $Ident, mixed $Value): void
     {
+        if ($this->IORequestAction($Ident, $Value)) {
+            return;
+        }
         if ($this->ProcessTileAction($Ident, $Value)) {
             return;
         }
@@ -147,7 +170,8 @@ class OmadaSite extends IPSModuleStrict
 
     public function UpdateSite(): bool
     {
-        $this->SetTimerInterval(Timer::Update, $this->ReadPropertyInteger(Property::Interval) * 1000);
+        // Ohne aktive Omada IO keine zyklische Abfrage; ein Aufruf von Hand meldet den Fehler weiterhin.
+        $this->SetTimerInterval(Timer::Update, $this->HasActiveParent() ? $this->ReadPropertyInteger(Property::Interval) * 1000 : 0);
         $SiteId = $this->ReadPropertyString(Property::SiteId);
         if ($SiteId === '') {
             echo $this->Translate('Site ID is required.') . PHP_EOL;
@@ -222,6 +246,18 @@ class OmadaSite extends IPSModuleStrict
     }
 
     /**
+     * Statuswechsel der Omada IO: zyklische Abfrage nur bei aktiver IO.
+     */
+    protected function IOChangeState(int $State): void
+    {
+        if ($State === IS_ACTIVE) {
+            $this->StartUpdateTimer();
+        } else {
+            $this->SetTimerInterval(Timer::Update, 0);
+        }
+    }
+
+    /**
      * Definitionstabelle der Site-Variablen (für VariableWriter).
      */
     protected function VariableDefinitions(): array
@@ -267,6 +303,16 @@ class OmadaSite extends IPSModuleStrict
     protected function GetTileScriptFile(): string
     {
         return dirname(__DIR__) . '/libs/tile/topology.js';
+    }
+
+    /**
+     * Startet die Abfrage der Site in Kürze, wenn die Site konfiguriert ist.
+     */
+    private function StartUpdateTimer(): void
+    {
+        if ($this->ReadPropertyString(Property::SiteId) !== '') {
+            $this->SetTimerInterval(Timer::Update, Timer::EventDelay);
+        }
     }
 
     /**

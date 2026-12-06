@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace {
     eval('declare(strict_types=1);namespace OmadaDevice {?>' . file_get_contents(__DIR__ . '/helper/BufferHelper.php') . '}');
     eval('declare(strict_types=1);namespace OmadaDevice {?>' . file_get_contents(__DIR__ . '/helper/DebugHelper.php') . '}');
+    eval('declare(strict_types=1);namespace OmadaDevice {?>' . file_get_contents(__DIR__ . '/helper/ParentIOHelper.php') . '}');
 
     require_once dirname(__DIR__) . '/libs/OmadaLib.php';
     require_once dirname(__DIR__) . '/libs/OmadaTile.php';
@@ -36,11 +37,16 @@ namespace Omada
      * @property int $MissingCount Abfragen in Folge, in denen das Gerät fehlte
      * @property array $Bands Funkbänder des Access Points (Ident-Teile)
      * @property bool $ConfigLoaded Gerätekonfiguration (LED, Ports) wurde gelesen
+     * @property int $ParentID ID der verbundenen Omada IO (ParentIOHelper)
      */
     class OmadaDevice extends \IPSModuleStrict
     {
         use \OmadaDevice\BufferHelper;
         use \OmadaDevice\DebugHelper;
+        use \OmadaDevice\InstanceStatus {
+            \OmadaDevice\InstanceStatus::MessageSink as IOMessageSink;
+            \OmadaDevice\InstanceStatus::RequestAction as IORequestAction;
+        }
         use RequestToIO;
         use VariableWriter;
 
@@ -57,6 +63,7 @@ namespace Omada
             $this->MissingCount = 0;
             $this->Bands = [];
             $this->ConfigLoaded = false;
+            $this->ParentID = 0;
         }
 
         /**
@@ -71,6 +78,10 @@ namespace Omada
             $this->Bands = [];
             $this->ConfigLoaded = false;
             $this->SetTimerInterval(DeviceConfig::Timer, 0);
+            // Verbinden, Trennen und Status der Omada IO beobachten (IOChangeState).
+            $this->RegisterMessage($this->InstanceID, FM_CONNECT);
+            $this->RegisterMessage($this->InstanceID, FM_DISCONNECT);
+            $this->RegisterParent();
             $SiteId = $this->ReadPropertyString(Property::SiteId);
             $Mac = $this->Mac();
             $this->SetSummary($Mac);
@@ -113,8 +124,19 @@ namespace Omada
         /**
          * Interne Funktion des SDK.
          */
+        public function MessageSink(int $TimeStamp, int $SenderID, int $Message, array $Data): void
+        {
+            $this->IOMessageSink($TimeStamp, $SenderID, $Message, $Data);
+        }
+
+        /**
+         * Interne Funktion des SDK.
+         */
         public function RequestAction(string $Ident, mixed $Value): void
         {
+            if ($this->IORequestAction($Ident, $Value)) {
+                return;
+            }
             switch ($Ident) {
                 case Variables::Locate:
                     $this->Locate((bool) $Value);
@@ -211,7 +233,8 @@ namespace Omada
          */
         public function UpdateConfig(): bool
         {
-            $this->SetTimerInterval(DeviceConfig::Timer, DeviceConfig::Interval * 1000);
+            // Ohne aktive Omada IO keine zyklische Abfrage; ein Aufruf von Hand meldet den Fehler weiterhin.
+            $this->SetTimerInterval(DeviceConfig::Timer, $this->HasActiveParent() ? DeviceConfig::Interval * 1000 : 0);
             if (!$this->CheckConfiguration()) {
                 return false;
             }
@@ -403,6 +426,18 @@ namespace Omada
         protected function SitePath(): string
         {
             return 'sites/' . $this->ReadPropertyString(Property::SiteId) . '/';
+        }
+
+        /**
+         * Statuswechsel der Omada IO: Ohne aktive IO wird die Gerätekonfiguration nicht mehr zyklisch gelesen.
+         * Nach dem nächsten Polling der IO startet die Abfrage wieder (ConfigLoaded).
+         */
+        protected function IOChangeState(int $State): void
+        {
+            if ($State !== IS_ACTIVE) {
+                $this->SetTimerInterval(DeviceConfig::Timer, 0);
+                $this->ConfigLoaded = false;
+            }
         }
 
         /**
