@@ -120,6 +120,7 @@ Die Statusvariablen werden erst angelegt, wenn der Controller den jeweiligen Wer
 | Firmwareversion               | `Firmware`                    | string  | Firmwareversion des Access Points.                                                                                                 |
 | Neueste Firmware | `FirmwareLatest` | string | Neueste Firmware laut Controller (Abfrage alle 5 Minuten). |
 | Firmware-Update verfügbar | `FirmwareUpdate` | boolean | `Ja`, wenn die neueste Firmware von der installierten abweicht. |
+| Gesundheit | `Health` | integer | Health-Wert laut Controller (gesunde Geräte melden 10; Abfrage alle 5 Minuten). Fehlt der Wert, wird keine Variable angelegt. |
 | IP-Adresse                    | `IPAddress`                   | string  | IP-Adresse des Access Points.                                                                                                      |
 | Verbundene Clients            | `Clients`                     | integer | Anzahl der aktuell mit dem Access Point verbundenen Clients.                                                                       |
 | Ortung                        | `Locate`                      | boolean | Ortung ein/aus (bedienbar). Zeigt den zuletzt gesendeten Befehl, nicht den vom Controller gelesenen Zustand.                       |
@@ -251,7 +252,7 @@ OMADA_UpdateConfig(12345);
 string OMADA_CollectTestData(integer $InstanzID);
 ```
 
-Sammelt die Rohdaten aller Endpunkte, die das Modul für dieses Gerät auswertet, und liefert sie anonymisiert als JSON in Form einer Data-URL (`data:application/json;base64,…`). MAC-Adressen und öffentliche IP-Adressen werden durch Platzhalter ersetzt, Seriennummern und Schlüssel entfernt; Adressen im LAN bleiben erhalten. Fehler einzelner Endpunkte stehen mit im Ergebnis. Der Knopf `Testdaten sammeln` bietet die Datei in der Konsole zum Download an.
+Sammelt die Rohdaten aller Endpunkte, die das Modul für dieses Gerät auswertet, und liefert sie anonymisiert als JSON in Form einer Data-URL (`data:application/json;base64,…`). MAC-Adressen, öffentliche IP-Adressen und IPv6-Adressen, die aus der MAC-Adresse gebildet sind, werden durch Platzhalter ersetzt, Seriennummern und Schlüssel entfernt; Adressen im LAN bleiben erhalten. Fehler einzelner Endpunkte stehen mit im Ergebnis. Der Knopf `Testdaten sammeln` bietet die Datei in der Konsole zum Download an.
 
 ```php
 echo OMADA_CollectTestData(12345);

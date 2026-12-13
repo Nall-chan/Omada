@@ -150,7 +150,7 @@ Die Instanz bringt eine eigene HTML-Kachel mit. Sie zeigt die Topologie der Site
 
 - Jedes Gerät (Gateway, Switch, Access Point, Controller und vom Controller erkannte Fremdgeräte) erscheint als Knoten mit Symbol und Namen. Der Rahmen des Symbols zeigt den Zustand des Geräts:
   - grün: verbunden
-  - orange: Heartbeat ausgeblieben, isoliert, Neustart oder Firmware-Update
+  - gelb: Heartbeat ausgeblieben, isoliert, Neustart oder Firmware-Update
   - rot: getrennt
   - neutral: ausstehend, wird eingerichtet oder Zustand unbekannt
 - Fremdgeräte (z. B. nicht verwaltete Switches) haben einen gestrichelten Rahmen.

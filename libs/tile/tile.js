@@ -61,6 +61,18 @@
     return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? 'var(--on-light)' : 'var(--on-dark)';
   };
   OT.val = v => OT.esc(JSON.stringify(v));
+  // Schalter für eine Statusvariable (Beschreibung aus TileVariable der Instanz), optional mit Sicherheitsabfrage.
+  // Ohne Variable kein Schalter; ohne Aktion abgedunkelt und nicht bedienbar.
+  OT.toggle = (v, label, confirm) => {
+    if (!v) return '';
+    const on = !!v.value;
+    const color = on ? OT.color(v.color) : '';
+    return '<button class="toggle' + (on ? ' on' : '') + '"' + (v.action ? '' : ' disabled') +
+      ' data-act="' + OT.esc(v.ident) + '" data-value="' + OT.val(!on) + '"' + (confirm ? ' data-confirm="' + OT.esc(confirm) + '"' : '') +
+      (color ? ' style="--sw:' + color + '"' : '') +
+      ' title="' + OT.esc(v.name) + ': ' + OT.esc(OT.vtext(v)) + '"><span class="knob"></span>' + (v.icon ? OT.icon(v.icon) : '') +
+      '<span>' + OT.esc(label === undefined ? v.name : label) + '</span></button>';
+  };
   // Zahl mit Nachkommastellen in der Sprache des Browsers
   OT.num = (n, digits) => (typeof n === 'number') ? n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '';
   // Kennzeichen mit dem formatierten Wert einer Statusvariable, Farbe laut Darstellung

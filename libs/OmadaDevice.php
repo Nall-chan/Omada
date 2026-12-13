@@ -254,6 +254,13 @@ namespace Omada
             } else {
                 $this->SendDebug('Firmware', $Firmware[Flow::Error] ?? 'no data', 0);
             }
+            // Health-Wert (optionale Zusatzabfrage: Fehler nur im Debug; nicht jeder Controller liefert einen Wert)
+            $Health = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . sprintf($this->HealthPath(), $this->Mac()) . $this->HealthQuery());
+            if (isset($Health[Flow::Result]) && is_array($Health[Flow::Result])) {
+                $this->WriteValues(DeviceData::HealthValues($Health[Flow::Result]));
+            } else {
+                $this->SendDebug('Health', $Health[Flow::Error] ?? 'no data', 0);
+            }
             $Success = $this->ConfigUpdated();
             $this->RefreshTile();
             return $Success;

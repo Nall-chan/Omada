@@ -86,7 +86,11 @@
             "Start the firmware update? The device restarts and is unavailable for a few minutes.": "Firmware-Update starten? Das Gerät startet neu und ist einige Minuten nicht erreichbar.",
             "Firmware update available: %s": "Firmware-Update verfügbar: %s",
             "Update firmware": "Firmware aktualisieren",
-            "Update the firmware to %s? The device restarts and is unavailable for a few minutes.": "Firmware auf %s aktualisieren? Das Gerät startet neu und ist einige Minuten nicht erreichbar."
+            "Update the firmware to %s? The device restarts and is unavailable for a few minutes.": "Firmware auf %s aktualisieren? Das Gerät startet neu und ist einige Minuten nicht erreichbar.",
+            "Temperature": "Temperatur",
+            "Health": "Gesundheit",
+            "WAN %d download load": "WAN %d Auslastung Download",
+            "WAN %d upload load": "WAN %d Auslastung Upload"
         }
     }
 }

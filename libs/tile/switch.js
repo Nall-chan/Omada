@@ -26,7 +26,7 @@
     const active = p.enable ? !!p.enable.value : true;
     const poeOn = p.poeEnable ? !!p.poeEnable.value : null;
     let html = '<div class="sheethead">' + OT.esc(OT.F('Port %d', p.port)) + (label !== OT.F('Port %d', p.port) ? ' · ' + OT.esc(label) : '') + '</div><div class="facts">' +
-      '<span>' + OT.esc(OT.T('Link')) + '</span><span><span class="dot' + (p.link ? ' on' : '') + '"></span> ' + OT.esc(p.link ? OT.T('Connected') : OT.T('No link')) + '</span>';
+      '<span>' + OT.esc(OT.T('Link')) + '</span><span><span class="dot' + (p.link ? ' ok' : '') + '"></span> ' + OT.esc(p.link ? OT.T('Connected') : OT.T('No link')) + '</span>';
     if (p.enable) html += '<span>' + OT.esc(OT.T('Port active')) + '</span><span>' + OT.esc(active ? OT.T('On') : OT.T('Off')) + '</span>';
     if (poeOn !== null) html += '<span>PoE</span><span>' + OT.esc(poeOn ? (typeof p.poe === 'number' ? W(p.poe) : OT.T('PoE on')) : OT.T('PoE off')) + '</span>';
     html += '</div><div class="acts">';
@@ -54,7 +54,7 @@
   function portTile(p, size) {
     const on = p.poeEnable ? !!p.poeEnable.value : null;
     const inactive = p.enable && !p.enable.value;
-    const cls = ['port', p.link ? 'up' : '', (on === true && p.poe > 0) ? 'poe' : '', on === false ? 'poeoff' : '', inactive ? 'inactive' : ''].join(' ');
+    const cls = ['port', p.link ? 'ok' : '', (on === true && p.poe > 0) ? 'poe' : '', on === false ? 'poeoff' : '', inactive ? 'inactive' : ''].join(' ');
     let pw = '';
     if (on === false) {
       pw = OT.icon('bolt') + OT.esc(size === 'compact' ? OT.T('Off') : OT.T('PoE off'));
@@ -81,7 +81,7 @@
     const inactive = p.enable && !p.enable.value;
     const state = inactive ? OT.T('Port inactive') : (p.link ? '' : OT.T('No link'));
     const clickable = (p.poeEnable && p.poeEnable.action) || (p.enable && p.enable.action);
-    return '<li class="row' + (p.link ? '' : ' off') + (clickable ? ' click" data-on="port" data-port="' + p.port : '') + '"><span class="dot' + (p.link ? ' on' : '') + '"></span>' +
+    return '<li class="row' + (p.link ? '' : ' off') + (clickable ? ' click" data-on="port" data-port="' + p.port : '') + '"><span class="dot' + (p.link ? ' ok' : '') + '"></span>' +
       '<div class="main"><span class="l1">' + OT.esc(portLabel(p)) + '</span><span class="l2">' + OT.esc(OT.F('Port %d', p.port)) + (state ? ' · ' + OT.esc(state) : '') + '</span></div>' +
       '<div class="side">' + side.join('<span class="muted">·</span>') + '</div></li>';
   }
@@ -122,9 +122,11 @@
       if (d.clients) head += '<span class="badge">' + OT.esc(OT.T('Clients')) + ' ' + OT.esc(OT.vtext(d.clients)) + '</span>';
     }
     head += '</div>';
+    // Abweichung vom Zwei-Spalten-Aufbau: Das Frontpanel braucht die volle Breite der Kachel,
+    // Kennzahlen stehen deshalb als Kennzeichen in der Kopfzeile.
     let html = head + '<div class="panel">' + ports.map(p => portTile(p, size)).join('') + '</div>';
     if (size === 'wide' || size === 'full') {
-      html += controls(d) + '<ul class="list">' + ports.map(portRow).join('') + '</ul>';
+      html += controls(d) + '<div class="group grow"><div class="ghead"><span>' + OT.esc(OT.T('Ports')) + '</span></div><ul class="list">' + ports.map(portRow).join('') + '</ul></div>';
     }
     return html;
   };

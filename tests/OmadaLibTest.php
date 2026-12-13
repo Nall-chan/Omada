@@ -82,6 +82,9 @@ class OmadaLibTest extends TestCase
             'ip'       => '192.168.201.4',
             'publicIp' => '8.8.4.4',
             'ipv6'     => '2a02:810d:1234::1',
+            'ipv6ll'   => 'fe80::ae15:a2ff:fe87:7a16',
+            'ipv6ula'  => 'fd12:3456:789a::ae15:a2ff:fe87:7a16',
+            'ipv6priv' => 'fe80::1',
             'sn'       => 'Y21C123456789',
             'psk'      => 'geheim',
             'version'  => '1.0.5 Build 20260325',
@@ -98,6 +101,11 @@ class OmadaLibTest extends TestCase
         $this->assertSame('192.168.201.4', $Result['ip']);
         $this->assertStringStartsWith('203.0.113.', $Result['publicIp']);
         $this->assertStringStartsWith('2001:db8::', $Result['ipv6']);
+        // EUI-64 (aus der MAC gebildet) wird ersetzt, sonstige link-local-Adressen bleiben
+        $this->assertStringStartsWith('fe80::', $Result['ipv6ll']);
+        $this->assertStringNotContainsString('fe87', $Result['ipv6ll']);
+        $this->assertStringStartsWith('fd00::', $Result['ipv6ula']);
+        $this->assertSame('fe80::1', $Result['ipv6priv']);
         $this->assertSame('***', $Result['sn']);
         $this->assertSame('***', $Result['psk']);
         $this->assertSame('1.0.5 Build 20260325', $Result['version']);
@@ -261,6 +269,22 @@ class OmadaLibTest extends TestCase
             $this->assertStringNotContainsString('unserialize(', $Code, $File);
             $this->assertStringNotContainsString("'URI'", $Code, $File);
             $this->assertStringNotContainsString('trigger_error', $Code, $File);
+        }
+    }
+
+    public function testColorSchemeOnlyOnInputs(): void
+    {
+        // color-scheme an html/:root lässt das iframe im dunklen Design deckend dunkel zeichnen (Regel Kachel-HTML-SDK).
+        foreach (glob(__DIR__ . '/../libs/tile/*.js') as $File) {
+            $this->assertStringNotContainsString('colorScheme', file_get_contents($File), $File);
+        }
+        foreach (glob(__DIR__ . '/../libs/tile/*.css') as $File) {
+            preg_match_all('/([^{}]*)\{[^}]*color-scheme/', file_get_contents($File), $Matches);
+            foreach ($Matches[1] as $Selector) {
+                foreach (array_map('trim', explode(',', $Selector)) as $Part) {
+                    $this->assertMatchesRegularExpression('/^(input|select|textarea)\b/', $Part, $File);
+                }
+            }
         }
     }
 

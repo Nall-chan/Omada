@@ -12,7 +12,7 @@
 Instanz für ein Omada Gateway (Router), das von einem TP-Link Omada SDN Controller verwaltet wird.
 
 > [!WARNING]
-> Das Modul ist nach der Open-API-Dokumentation des Controllers (Version 6.4) umgesetzt und wurde noch nicht mit einem echten Gateway getestet. Rückmeldungen sind willkommen: Mit dem Knopf `Testdaten sammeln` lassen sich die anonymisierten Rohdaten des Gateways als Datei herunterladen und im Symcon-Forum anhängen. Sie sind die Grundlage für weitere Werte und eine eigene Kachel.
+> Das Modul ist nach der Open-API-Dokumentation des Controllers (Version 6.4) umgesetzt. Die Werte sind an den Testdaten eines Gateways (ER8411) geprüft, die Instanz selbst lief noch nicht an einem echten Gateway. Rückmeldungen sind willkommen: Mit dem Knopf `Testdaten sammeln` lassen sich die anonymisierten Rohdaten des Gateways als Datei herunterladen und im Symcon-Forum anhängen. Sie sind die Grundlage für weitere Werte und eine eigene Kachel.
 
 ## Inhaltsverzeichnis <!-- omit in toc -->
 
@@ -36,11 +36,11 @@ Instanz für ein Omada Gateway (Router), das von einem TP-Link Omada SDN Control
 
 ## 1. Funktionsumfang
 
-- Zustand des Gateways (Verbindungszustand inkl. Neustart, Firmware-Update und Einrichtung), CPU- und Speicherauslastung, Startzeitpunkt, Firmwareversion, IP-Adresse und öffentliche IP-Adresse.
-- Je WAN-Port: Verbindung, Internetzugang, IP-Adresse, Download- und Upload-Rate, Latenz, Paketverlust und Anbieter.
+- Zustand des Gateways (Verbindungszustand inkl. Neustart, Firmware-Update und Einrichtung), CPU- und Speicherauslastung, Temperatur, Health-Wert, Startzeitpunkt, Firmwareversion, IP-Adresse und öffentliche IP-Adresse.
+- Je WAN-Port: Verbindung, Internetzugang, IP-Adresse, Download- und Upload-Rate, Auslastung von Download und Upload, Latenz, Paketverlust und Anbieter.
 - Bedienung: Ortung (LED blinkt) und Neustart.
 
-Die Werte aus der Geräteliste kommen aus dem zentralen Abfragezyklus der [Omada IO](../Omada%20IO/). Nach jeder Abfrage liest die Instanz zusätzlich den Zustand der WAN-Ports (`gateways/{MAC}/wan-status`).
+Die Werte aus der Geräteliste kommen aus dem zentralen Abfragezyklus der [Omada IO](../Omada%20IO/). Nach jeder Abfrage liest die Instanz zusätzlich den Zustand der WAN-Ports (`gateways/{MAC}/wan-status`), die Temperatur und die Auslastung der WAN-Ports. Der Health-Wert wird alle 5 Minuten abgefragt.
 
 ## 2. Voraussetzungen
 
@@ -110,26 +110,31 @@ Die Statusvariablen werden automatisch angelegt, sobald der Controller den jewei
 | Verbindungszustand     | `Status`       | integer | Zustand laut Controller (Getrennt, Verbunden, Ausstehend, Heartbeat ausgeblieben, Isoliert, Neustart, Firmware-Update, Wird eingerichtet). |
 | CPU-Auslastung         | `CpuUtil`      | integer | in %                                                                         |
 | Speicherauslastung     | `MemUtil`      | integer | in %                                                                         |
+| Temperatur             | `Temperature`  | float   | in °C                                                                        |
+| Gesundheit             | `Health`       | integer | Health-Wert laut Controller (gesunde Geräte melden 10)                       |
 | Läuft seit             | `RunningSince` | integer | Startzeitpunkt (Datum/Uhrzeit)                                               |
 | Firmwareversion        | `Firmware`     | string  |                                                                              |
 | Neueste Firmware | `FirmwareLatest` | string | Neueste Firmware laut Controller (Abfrage alle 5 Minuten). |
 | Firmware-Update verfügbar | `FirmwareUpdate` | boolean | `Ja`, wenn die neueste Firmware von der installierten abweicht. |
 | IP-Adresse             | `IPAddress`    | string  | IP-Adresse des Gateways im LAN                                               |
-| Öffentliche IP-Adresse | `PublicIP`     | string  | Öffentliche IP-Adresse laut Controller                                       |
+| Öffentliche IP-Adresse | `PublicIP`     | string  | Öffentliche IP-Adresse laut Controller (nur, wenn sie nicht der LAN-Adresse entspricht) |
 | Ortung                 | `Locate`       | boolean | Ortung ein/aus (bedienbar); zeigt den zuletzt gesendeten Befehl              |
 | WAN n Verbindung       | `WanNLink`     | boolean | Link des WAN-Ports (Verbunden/Getrennt)                                      |
 | WAN n Internet         | `WanNInternet` | boolean | Internetzugang über diesen Port (Online/Offline)                             |
 | WAN n IP-Adresse       | `WanNIP`       | string  | IP-Adresse des WAN-Ports                                                     |
 | WAN n Download         | `WanNDownload` | float   | Empfangsrate in Mbit/s                                                       |
 | WAN n Upload           | `WanNUpload`   | float   | Senderate in Mbit/s                                                          |
+| WAN n Auslastung Download | `WanNDownloadLoad` | float | Anteil der im Controller eingestellten Download-Bandbreite in %           |
+| WAN n Auslastung Upload | `WanNUploadLoad` | float | Anteil der im Controller eingestellten Upload-Bandbreite in %               |
 | WAN n Latenz           | `WanNLatency`  | integer | in ms                                                                        |
 | WAN n Paketverlust     | `WanNLoss`     | float   | in %                                                                         |
 | WAN n Anbieter         | `WanNProvider` | string  | Name des Anbieters laut Controller                                           |
 
-`n` ist die Portnummer des Gateways. Berücksichtigt werden Ports vom Typ WAN sowie WAN/LAN-Ports, die als WAN eingestellt sind.
+`n` ist die Portnummer des Gateways. Berücksichtigt werden alle WAN-Ports (auch SFP-WAN und USB-Modem) sowie WAN/LAN-Ports, die als WAN eingestellt sind. Ein Port ohne Adresse hat eine leere IP-Adresse.
 
 > [!NOTE]
-> Die Doku des Controllers gibt die WAN-Raten in KB/s an. Das Modul rechnet mit 1 KB = 1000 Byte in Mbit/s um und wertet `rxRate` als Download. Beides ist noch nicht an einem echten Gateway geprüft.
+> Die WAN-Raten sind an einem ER8411 geprüft: Sie stimmen mit der Auslastung überein, die der Controller selbst anzeigt.
+> Einige Gateways melden als öffentliche IP-Adresse ihre eigene LAN-Adresse. In diesem Fall bleibt die Variable `Öffentliche IP-Adresse` leer bzw. wird nicht angelegt; die Adressen der WAN-Ports stehen in `WAN n IP-Adresse`.
 
 ## 6. Visualisierung
 
@@ -177,7 +182,7 @@ OMADA_UpdateWanStatus(12345);
 string OMADA_CollectTestData(integer $InstanzID);
 ```
 
-Sammelt die Rohdaten aller Endpunkte, die das Modul für dieses Gerät auswertet, und liefert sie anonymisiert als JSON in Form einer Data-URL (`data:application/json;base64,…`). MAC-Adressen und öffentliche IP-Adressen werden durch Platzhalter ersetzt, Seriennummern und Schlüssel entfernt; Adressen im LAN bleiben erhalten. Fehler einzelner Endpunkte stehen mit im Ergebnis. Der Knopf `Testdaten sammeln` bietet die Datei in der Konsole zum Download an.
+Sammelt die Rohdaten aller Endpunkte, die das Modul für dieses Gerät auswertet, und liefert sie anonymisiert als JSON in Form einer Data-URL (`data:application/json;base64,…`). MAC-Adressen, öffentliche IP-Adressen und IPv6-Adressen, die aus der MAC-Adresse gebildet sind, werden durch Platzhalter ersetzt, Seriennummern und Schlüssel entfernt; Adressen im LAN bleiben erhalten. Fehler einzelner Endpunkte stehen mit im Ergebnis. Der Knopf `Testdaten sammeln` bietet die Datei in der Konsole zum Download an.
 
 ```php
 echo OMADA_CollectTestData(12345);

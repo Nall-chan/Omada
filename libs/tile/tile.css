@@ -8,14 +8,21 @@
   --card: var(--card-color, #fff);
   --on-light: var(--on-light-card-color, #1d1d1f);
   --on-dark: var(--on-dark-card-color, #fff);
+  --chart: var(--chart-color, var(--accent));
   --disabled: var(--disabled-color, color-mix(in srgb, var(--text) 40%, transparent));
   --error: var(--error-color, #e5484d);
   --on-error: var(--on-error-color, #fff);
-  --warn: #ff9800;
-  --ok: #19d400;
+  /* Zustandsfarben nach Bedeutung (die Akzentfarbe steht nur für Bedienung: gewählt, an).
+     Die Visu liefert dafür keine Variablen, deshalb feste Standardfarben, nur hier.
+     Fehler bleibt --error der Visu. Im CSS die Rollen-Klassen verwenden (.ok, .warning, .event, .error). */
+  --ok: #19d400;      /* in Ordnung, verbunden, Link, erreichbar */
+  --warning: #ffc107; /* Warnung: Gerät startet neu / wird aktualisiert, Funkband ab 70 % Auslastung */
+  --event: #ff9800;   /* Ereignis, dringender Hinweis: letzter Alarm */
+  --info: #2196f3;    /* Hinweis */
   --muted: color-mix(in srgb, var(--text) 60%, transparent);
   --surface: color-mix(in srgb, var(--text) 7%, transparent);
   --line: color-mix(in srgb, var(--text) 18%, transparent);
+  --neutral: var(--muted);
   /* Platz für den Maximieren-Pfeil oben rechts (0, wenn die Kachel eine Überschrift hat; tile.js) */
   --corner: 34px;
 }
@@ -24,6 +31,7 @@ body { box-sizing: border-box; padding-top: var(--title-space, 0px); font: 14px/
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { cursor: default; }
+input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; color-scheme: light dark; }
 [hidden] { display: none !important; }
 .muted { color: var(--muted); }
 .app { position: relative; height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; }
@@ -34,6 +42,7 @@ button:disabled { cursor: default; }
 .kpi { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; min-height: 0; text-align: center; gap: 2px; }
 .kpi .big { font-size: clamp(24px, 13vmin, 50px); font-weight: 300; line-height: 1; }
 .kpi .sub { font-size: 12px; color: var(--muted); }
+.kpi.alert .big { color: var(--error); }
 /* 1×1: Die Visu zeigt den Titel oben über der Kachel – Inhalt darunter, Untertext einzeilig */
 .size-mini .kpi { justify-content: flex-end; padding-top: 22px; gap: 0; }
 .size-mini .kpi .big { font-size: clamp(18px, 11vmin, 34px); }
@@ -41,15 +50,55 @@ button:disabled { cursor: default; }
 
 /* Kennzeichen */
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; background: var(--surface); white-space: nowrap; }
+.badge.accent { background: var(--accent); color: var(--on-accent); }
 .badge.error { background: var(--error); color: var(--on-error); }
+.badge.off { color: var(--disabled); }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--disabled); }
-.dot.on { background: var(--ok); }
-.dot.warn { background: var(--warn); }
-.dot.err { background: var(--error); }
+/* .on nur für „eingeschaltet“ (Bedienung); Zustände tragen ihre Rolle */
+.dot.on { background: var(--accent); }
+.dot.ok { background: var(--ok); }
+.dot.warning { background: var(--warning); }
+.dot.event { background: var(--event); }
+.dot.info { background: var(--info); }
+.dot.error { background: var(--error); }
 
 .tool { padding: 4px 12px; border-radius: 8px; background: var(--surface); font-size: 13px; white-space: nowrap; }
 .tool:hover:not(:disabled) { background: var(--line); }
+.tool.primary { background: var(--accent); color: var(--on-accent); }
 .tool.danger { background: var(--error); color: var(--on-error); }
+
+/* Schalter */
+.toggle { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 999px; background: var(--surface); white-space: nowrap; max-width: 100%; text-align: left; }
+.toggle > span:last-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.toggle .knob { width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; flex: none; transition: background .15s; }
+.toggle .knob::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px #0004; transition: left .15s; }
+.toggle.on .knob { background: var(--sw, var(--accent)); }
+.toggle.on .knob::after { left: 16px; }
+.toggle:disabled { color: var(--disabled); }
+.toggle:disabled .knob { opacity: .5; }
+.toggle.busy { outline: 2px solid var(--accent); outline-offset: 1px; }
+.toggle svg { width: 1em; height: 1em; flex: none; }
+
+/* Gruppen mit Überschrift */
+.group { display: flex; flex-direction: column; min-height: 0; background: color-mix(in srgb, var(--text) 4%, transparent); border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px 8px; }
+.group.grow { flex: 1; }
+.ghead { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); flex: none; flex-wrap: wrap; }
+.ghead > span:first-child { flex: 1; }
+
+/* Spalten bei breiter Kachel: links Kennzahl und Zusammenfassung, rechts der Hauptinhalt */
+.cols { flex: 1; min-height: 0; display: flex; gap: 14px; }
+.cols > .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.cols > .col.side { flex: 0 0 34%; overflow: auto; }
+.cols > .col.side .kpi { flex: none; padding: 6px 0; }
+.cols > .col.main { flex: 1; }
+/* Legende mit Zählern (gleiche Auswahl wie die Chips der Liste) */
+.legend { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.legend > * { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: 8px; font-size: 13px; text-align: left; }
+.legend > * > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend > * > b { font-weight: 500; }
+.legend button:hover { background: var(--surface); }
+.legend .on { background: var(--surface); }
+.legend svg { width: 1em; height: 1em; flex: none; color: var(--muted); }
 
 /* Listen */
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; min-height: 0; flex: 1; }
@@ -66,7 +115,8 @@ button:disabled { cursor: default; }
 
 /* Balken */
 .bar { position: relative; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; min-width: 40px; flex: 1; }
-.bar > i { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 3px; }
+.bar > i { position: absolute; inset: 0 auto 0 0; background: var(--chart); border-radius: 3px; }
+.bar.warning > i { background: var(--warning); }
 
 /* Hinweis und Sicherheitsabfrage */
 .notice { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 5; padding: 8px 12px; border-radius: 10px; background: var(--error); color: var(--on-error); font-size: 13px; box-shadow: 0 2px 8px #0004; }
@@ -79,11 +129,11 @@ button:disabled { cursor: default; }
 .port { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 5px; border-radius: 8px; background: var(--surface); border: 1px solid transparent; min-width: 0; text-align: center; }
 .port .jack { width: 30px; height: 22px; border-radius: 3px 3px 6px 6px; background: color-mix(in srgb, var(--text) 22%, transparent); position: relative; }
 .port .jack::after { content: ''; position: absolute; left: 9px; right: 9px; bottom: 3px; height: 5px; border-radius: 1px; background: var(--card); opacity: .7; }
-.port.up .jack { background: color-mix(in srgb, var(--ok) 55%, var(--text) 10%); }
+.port.ok .jack { background: color-mix(in srgb, var(--ok) 55%, var(--text) 10%); }
 .port .num { font-size: 12px; font-weight: 600; }
 .port .pname { font-size: 10.5px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .port .pw { font-size: 10.5px; color: var(--muted); min-height: 14px; display: inline-flex; align-items: center; gap: 2px; }
-.port.poe .pw { color: var(--warn); }
+.port.poe .pw { color: var(--text); }
 .port.poeoff .pw { color: var(--disabled); text-decoration: line-through; }
 button.port { cursor: pointer; }
 button.port:hover:not(:disabled) { border-color: var(--line); }
@@ -113,9 +163,9 @@ button.port:hover:not(:disabled) { border-color: var(--line); }
 .node.side { transform: translate(calc(var(--ic) / -2), calc(var(--ic) / -2)); flex-direction: row; gap: 6px; max-width: none; text-align: left; }
 .node.side .ntext { align-items: flex-start; }
 .node .nicon { flex: none; width: var(--ic); height: var(--ic); border-radius: 50%; display: grid; place-items: center; background: var(--card); border: 2px solid var(--disabled); font-size: 15px; }
-.node.on .nicon { border-color: var(--ok); }
-.node.warn .nicon { border-color: var(--warn); }
-.node.err .nicon { border-color: var(--error); color: var(--error); }
+.node.ok .nicon { border-color: var(--ok); }
+.node.warning .nicon { border-color: var(--warning); }
+.node.error .nicon { border-color: var(--error); color: var(--error); }
 .node.other .nicon { border-style: dashed; color: var(--muted); }
 .node .nname { font-size: 11.5px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: color-mix(in srgb, var(--card) 85%, transparent); border-radius: 4px; padding: 0 3px; }
 .node .nsub { font-size: 10px; color: var(--muted); white-space: nowrap; background: color-mix(in srgb, var(--card) 85%, transparent); border-radius: 4px; padding: 0 3px; }
@@ -135,24 +185,21 @@ button.port:hover:not(:disabled) { border-color: var(--line); }
 
 /* SSID-Schalter und letzter Alarm */
 .ssids { display: flex; gap: 6px; flex-wrap: wrap; flex: none; }
-.ssid { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--surface); color: var(--disabled); }
-.ssid.on { background: var(--accent); color: var(--on-accent); }
-.ssid.busy { outline: 2px solid var(--accent); outline-offset: 1px; }
 .lastalert { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); flex: none; overflow: hidden; }
 .lastalert span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lastalert i, .lastalert svg { color: var(--warn); }
+.lastalert i, .lastalert svg { color: var(--event); }
 .lastalert[data-on] { cursor: pointer; }
 /* Alarmfenster */
 .alertlist { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; font-size: 12.5px; max-width: 640px; }
 .alerthead { font-weight: 600; margin-top: 4px; }
 .alert { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: start; line-height: 1.4; }
 .alert svg { width: 1em; height: 1.4em; color: var(--muted); }
-.alert.warn svg { color: var(--warn); }
-.alert.err svg { color: var(--error); }
+.alert.warning svg { color: var(--warning); }
+.alert.error svg { color: var(--error); }
 .alert time { color: var(--muted); white-space: nowrap; }
 
 /* Symbole (icons.js ersetzt <i> durch SVG ohne feste Größe) */
-i[class^="fa-"], svg.svg-inline--fa, .nicon svg, .badge svg, .pw svg, .ssid svg, .lastalert svg { width: 1em; height: 1em; flex: none; }
+i[class^="fa-"], svg.svg-inline--fa, .nicon svg, .badge svg, .pw svg, .lastalert svg { width: 1em; height: 1em; flex: none; }
 
 /* Access Point: Funkbänder, Bedienleiste, Signalbalken */
 .bands { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; flex: none; }
@@ -164,30 +211,29 @@ i[class^="fa-"], svg.svg-inline--fa, .nicon svg, .badge svg, .pw svg, .ssid svg,
 .ctrls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: none; }
 .ctrls .muted { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
 .seg { display: inline-flex; border-radius: 999px; background: var(--surface); padding: 3px; gap: 2px; }
-/* Filterleiste: Segmente links, Schnellfilter rechts */
-.filterbar { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
-.filterbar input[type="search"] { margin-left: auto; width: 160px; font: inherit; font-size: 12.5px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color-scheme: light dark; }
+/* Filterleiste: Auswahl-Chips links (einzeilig, scrollt seitlich), Suche rechts in derselben Zeile */
+.filterbar { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; padding: 6px 0; }
+.filterbar .seg { max-width: 100%; overflow-x: auto; align-self: center; }
+.filterbar input[type="search"] { margin-left: auto; width: 160px; font-size: 12.5px; padding: 3px 8px; }
 .seg button { padding: 3px 10px; border-radius: 999px; font-size: 12.5px; white-space: nowrap; }
 .seg button.on { background: var(--accent); color: var(--on-accent); }
 .seg button:hover:not(.on):not(:disabled) { background: var(--line); }
-.tool.active { background: var(--accent); color: var(--on-accent); }
 .tool { display: inline-flex; align-items: center; gap: 6px; }
 .tool.busy, .seg button.busy { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sig { display: inline-flex; align-items: flex-end; gap: 2px; width: 22px; height: 16px; flex: none; }
 .sig i { flex: 1; background: var(--line); border-radius: 1px; }
-.sig i.on { background: var(--ok); }
+.sig i.ok { background: var(--ok); }
 .ctrls svg, .tool svg, .seg svg { width: 1em; height: 1em; }
 
-/* Clients: Anwesenheit als Chips, Schaltflächen in Zeilen */
+/* Clients: Anwesenheit als Kennzeichen, Schaltflächen in Zeilen */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
-.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: var(--surface); font-size: 12.5px; color: var(--muted); }
-.chip.on { color: var(--text); }
+.chips .badge { gap: 6px; }
 .btn { display: inline-grid; place-items: center; min-width: 28px; height: 28px; border-radius: 8px; font-size: 14px; }
 .btn:hover:not(:disabled) { background: var(--line); }
 .btn.danger:hover:not(:disabled) { background: var(--error); color: var(--on-error); }
 .btn.busy { background: var(--accent); color: var(--on-accent); }
 .row .ico { width: 22px; text-align: center; flex: none; color: var(--muted); }
-.row .ico svg, .btn svg, .chip svg { width: 1em; height: 1em; }
+.row .ico svg, .btn svg { width: 1em; height: 1em; }
 .seg { flex: none; align-self: flex-start; }
 
 /* Detail-Fenster (Port) */

@@ -6,14 +6,16 @@ require_once dirname(__DIR__) . '/libs/OmadaDevice.php';
 
 use Omada\Device\DeviceConfig;
 use Omada\Device\DeviceData;
+use Omada\Flow;
 use Omada\HTTP;
 
 /**
  * Geräte-Instanz für ein Omada Gateway (Router).
  * Allgemeine Werte (Zustand, Auslastung, Laufzeit, Firmware, IP) aus dem Polling der Omada IO,
- * nach jedem Polling zusätzlich der Zustand der WAN-Ports (GET gateways/{mac}/wan-status).
+ * nach jedem Polling zusätzlich der Zustand der WAN-Ports (GET gateways/{mac}/wan-status), die Temperatur (GET gateways/{mac})
+ * und die Auslastung der WAN-Ports (ISP-Last).
  *
- * Umsetzung nach der Open-API-Doku 6.4, nicht live geprüft (kein Gateway in der Test-Site).
+ * Umsetzung nach der Open-API-Doku 6.4, geprüft an Testdaten eines ER8411 (Forum, 2026-12-13); kein Gateway in der Test-Site.
  *
  * @author        Michael Tröger <nall4chan@gmail.com>
  * @copyright     2024-2026 Michael Tröger
@@ -61,6 +63,19 @@ class OmadaGateway extends \Omada\OmadaDevice
         }
         // Laut Doku ist das Ergebnis die Liste der Ports; Seitenformat (data) vorsorglich auch auswerten.
         $this->WriteValues(DeviceData::WanValues($Result['data'] ?? $Result));
+        // Temperatur und ISP-Last (optionale Zusatzabfragen: Fehler nur im Debug)
+        $Info = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . sprintf(DeviceConfig::GatewayInfo, $this->Mac()));
+        if (isset($Info[Flow::Result]) && is_array($Info[Flow::Result])) {
+            $this->WriteValues(DeviceData::GatewayInfoValues($Info[Flow::Result]));
+        } else {
+            $this->SendDebug('Gateway info', $Info[Flow::Error] ?? 'no data', 0);
+        }
+        $Load = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . DeviceConfig::GatewayIspLoad, null, 'v2');
+        if (isset($Load[Flow::Result]) && is_array($Load[Flow::Result])) {
+            $this->WriteValues(DeviceData::IspLoadValues($Load[Flow::Result], $this->Mac()));
+        } else {
+            $this->SendDebug('ISP load', $Load[Flow::Error] ?? 'no data', 0);
+        }
         return true;
     }
 
@@ -79,14 +94,14 @@ class OmadaGateway extends \Omada\OmadaDevice
     protected function TestDataRequests(): array
     {
         return array_merge(parent::TestDataRequests(), [
-            'gateway'     => ['gateways/%s', ''],
+            'gateway'     => [DeviceConfig::GatewayInfo, ''],
             'wanStatus'   => [DeviceConfig::GatewayWanStatus, ''],
             'ports'       => ['gateways/%s/ports', ''],
             'portDetails' => ['gateways/%s/port-details', ''],
             'lanStatus'   => ['gateways/%s/lan-status', ''],
             'wanDetails'  => ['health/gateways/%s/wans/details', ''],
             'overview'    => ['gateways/overview', ''],
-            'ispLoad'     => ['dashboard/gateway/isp/load', 'v2'],
+            'ispLoad'     => [DeviceConfig::GatewayIspLoad, 'v2'],
             'speedTest'   => ['gateways/%s/speed-test-result', '']
         ]);
     }

@@ -94,6 +94,12 @@ namespace Omada\Device
         /** Gateway: Zustand der WAN-Ports (relativ zu sites/{siteId}/, %s = MAC). */
         public const GatewayWanStatus = 'gateways/%s/wan-status';
 
+        /** Gateway: Geräteinfo mit Temperatur (relativ zu sites/{siteId}/, %s = MAC). */
+        public const GatewayInfo = 'gateways/%s';
+
+        /** ISP-Last aller Gateways der Site (api-version v2, relativ zu sites/{siteId}/). */
+        public const GatewayIspLoad = 'dashboard/gateway/isp/load';
+
         /** Timer des Gateways für den WAN-Status nach jedem Polling. */
         public const WanTimer = 'WanStatus';
 
@@ -193,6 +199,10 @@ namespace Omada\Device
         public const WanLatency = 'Wan%dLatency';
         public const WanLoss = 'Wan%dLoss';
         public const WanProvider = 'Wan%dProvider';
+        public const WanDownloadLoad = 'Wan%dDownloadLoad';
+        public const WanUploadLoad = 'Wan%dUploadLoad';
+        public const Temperature = 'Temperature';
+        public const Health = 'Health';
 
         /**
          * Definitionen je Ident (Vorlage). Beschriftungen werden bei der Registrierung übersetzt.
@@ -382,6 +392,21 @@ namespace Omada\Device
                 Definition::Position     => 12,
                 Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'globe']
             ],
+            // Temperatur des Gateways (gateways/{mac}: temp, ganze °C laut Testdaten ER8411)
+            self::Temperature => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'Temperature',
+                Definition::Position     => 15,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'temperature-half', 'SUFFIX' => ' °C', 'DIGITS' => 1]
+            ],
+            // Health-Wert des Geräts aus …/health/detail (score). Skala laut Doku nicht beschrieben; gesunde Geräte melden 10
+            // (Testdaten 2026-12-13), negative Werte bedeuten keine Daten bzw. offline und werden nicht übernommen.
+            self::Health => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => 'Health',
+                Definition::Position     => 16,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'circle-check']
+            ],
             // WAN-Ports des Gateways (Position 1000 + Port * 10)
             self::WanLink => [
                 Definition::Type         => VARIABLETYPE_BOOLEAN,
@@ -444,6 +469,19 @@ namespace Omada\Device
                 Definition::Name         => 'WAN %d provider',
                 Definition::Position     => 1007,
                 Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'globe']
+            ],
+            // ISP-Last: Anteil an der im Controller eingestellten Bandbreite des WAN-Ports
+            self::WanDownloadLoad => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'WAN %d download load',
+                Definition::Position     => 1008,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'download', 'SUFFIX' => ' %', 'DIGITS' => 1, 'MIN' => 0, 'MAX' => 100]
+            ],
+            self::WanUploadLoad => [
+                Definition::Type         => VARIABLETYPE_FLOAT,
+                Definition::Name         => 'WAN %d upload load',
+                Definition::Position     => 1009,
+                Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'upload', 'SUFFIX' => ' %', 'DIGITS' => 1, 'MIN' => 0, 'MAX' => 100]
             ]
         ];
 
@@ -500,7 +538,7 @@ namespace Omada\Device
         private const BytesToMbit = 8 / 1000000;
 
         /** Umrechnung KB/s in Mbit/s (Annahme: 1 KB = 1000 Byte). */
-        private const KiloBytesToMbit = 8 / 1000;
+        private const KiloBytesToMbit = 8 * 1024 / 1000000;
 
         /**
          * Laufzeit aus der Textform des Controllers in Sekunden.
@@ -904,18 +942,26 @@ namespace Omada\Device
 
         /**
          * Werte des Gateways aus der Geräteliste (zusätzlich zu CommonValues).
+         * Gateways melden als publicIp teils die eigene LAN-Adresse (ER8411, Testdaten 2026-12-13); diese wird nicht übernommen,
+         * die Adressen der WAN-Ports liefert WanValues.
          */
         public static function GatewayValues(array $Device): array
         {
             $Values = [];
-            self::Add($Values, Variables::PublicIP, null, $Device['publicIp'] ?? null, 'string');
+            $Public = $Device['publicIp'] ?? null;
+            if (is_string($Public) && ($Public === ($Device['ip'] ?? null))) {
+                return $Values;
+            }
+            self::Add($Values, Variables::PublicIP, null, $Public, 'string');
             return $Values;
         }
 
         /**
-         * Werte der WAN-Ports aus GET gateways/{mac}/wan-status (laut Doku 6.4, nicht live geprüft).
-         * Berücksichtigt werden Ports vom Typ WAN (0) oder WAN/LAN (1) im Modus WAN (mode 0, fehlt = WAN).
-         * Raten: Doku nennt KB/s → Annahme 1 KB = 1000 Byte, rxRate = Download (vom Provider empfangen).
+         * Werte der WAN-Ports aus GET gateways/{mac}/wan-status (Testdaten eines ER8411, 2026-12-13).
+         * Die Abfrage liefert nur WAN-Ports; ausgelassen werden nur reine LAN-Ports (type 2) und WAN/LAN im Modus LAN (mode 1).
+         * Weitere Typen sind WAN wie SFP+ WAN (type 3) oder USB-Modem (type 4).
+         * Raten in KiB/s: rxRate 7906 × 8192 = 64 765 952 bit/s entspricht genau downloadSpeed aus der ISP-Last; rxRate = Download.
+         * Ein Port ohne Adresse meldet ip 0.0.0.0 (leer).
          *
          * @param array $Ports Ergebnis der Abfrage (Liste der Ports)
          */
@@ -926,16 +972,15 @@ namespace Omada\Device
                 if (!is_array($Port) || !is_numeric($Port['port'] ?? null)) {
                     continue;
                 }
-                $Type = (int) ($Port['type'] ?? 0);
-                if (!in_array($Type, [0, 1], true) || ((int) ($Port['mode'] ?? 0) !== 0)) {
+                if (((int) ($Port['type'] ?? 0) === 2) || ((int) ($Port['mode'] ?? 0) === 1)) {
                     continue;
                 }
                 $Number = (int) $Port['port'];
                 self::Add($Values, Variables::WanLink, $Number, $Port['status'] ?? null, 'bool');
                 self::Add($Values, Variables::WanInternet, $Number, $Port['internetState'] ?? null, 'bool');
-                $Ip = (string) ($Port['ip'] ?? ($Port['wanPortIpv4Config']['ip'] ?? ''));
-                if ($Ip !== '') {
-                    self::Add($Values, Variables::WanIP, $Number, $Ip, 'string');
+                $Ip = $Port['ip'] ?? ($Port['wanPortIpv4Config']['ip'] ?? null);
+                if (is_string($Ip) && ($Ip !== '')) {
+                    self::Add($Values, Variables::WanIP, $Number, $Ip === '0.0.0.0' ? '' : $Ip, 'string');
                 }
                 self::Add($Values, Variables::WanDownload, $Number, is_numeric($Port['rxRate'] ?? null) ? $Port['rxRate'] * self::KiloBytesToMbit : null, 'float');
                 self::Add($Values, Variables::WanUpload, $Number, is_numeric($Port['txRate'] ?? null) ? $Port['txRate'] * self::KiloBytesToMbit : null, 'float');
@@ -945,6 +990,54 @@ namespace Omada\Device
                 if ($Isp !== '') {
                     self::Add($Values, Variables::WanProvider, $Number, $Isp, 'string');
                 }
+            }
+            return $Values;
+        }
+
+        /**
+         * Temperatur des Gateways aus GET gateways/{mac} (Feld temp).
+         */
+        public static function GatewayInfoValues(array $Info): array
+        {
+            $Values = [];
+            self::Add($Values, Variables::Temperature, null, $Info['temp'] ?? null, 'float');
+            return $Values;
+        }
+
+        /**
+         * Auslastung der WAN-Ports aus GET dashboard/gateway/isp/load (v2): data[] je Gateway, ispInfo.ispArr[] je Port.
+         * downloadPercent/uploadPercent sind % der eingestellten Bandbreite (Testdaten ER8411: 61,8 % bei 100 Mbit/s).
+         *
+         * @param string $Mac MAC des eigenen Gateways (AA-BB-CC-DD-EE-FF)
+         */
+        public static function IspLoadValues(array $Result, string $Mac): array
+        {
+            $Values = [];
+            foreach ($Result['data'] ?? [] as $Gateway) {
+                if (!is_array($Gateway) || (strtoupper((string) ($Gateway['mac'] ?? '')) !== $Mac)) {
+                    continue;
+                }
+                foreach ($Gateway['ispInfo']['ispArr'] ?? [] as $Isp) {
+                    if (!is_array($Isp) || !is_numeric($Isp['port'] ?? null)) {
+                        continue;
+                    }
+                    $Number = (int) $Isp['port'];
+                    self::Add($Values, Variables::WanDownloadLoad, $Number, $Isp['downloadPercent'] ?? null, 'float');
+                    self::Add($Values, Variables::WanUploadLoad, $Number, $Isp['uploadPercent'] ?? null, 'float');
+                }
+            }
+            return $Values;
+        }
+
+        /**
+         * Health-Wert des Geräts aus …/health/detail (score); negative Werte (keine Daten, offline) werden nicht übernommen.
+         */
+        public static function HealthValues(array $Detail): array
+        {
+            $Values = [];
+            $Score = $Detail['score'] ?? null;
+            if (is_numeric($Score) && ($Score >= 0)) {
+                self::Add($Values, Variables::Health, null, $Score, 'int');
             }
             return $Values;
         }

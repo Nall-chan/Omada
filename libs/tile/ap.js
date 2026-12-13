@@ -21,7 +21,7 @@
     const lvl = typeof c.signal === 'number' ? c.signal : null;
     const bars = lvl === null ? 0 : Math.max(1, Math.min(4, Math.ceil(lvl / 25)));
     let html = '<span class="sig" title="' + OT.esc((lvl !== null ? lvl + ' %' : '') + (typeof c.rssi === 'number' ? ' · ' + c.rssi + ' dBm' : '')) + '">';
-    for (let i = 1; i <= 4; i++) html += '<i class="' + (i <= bars ? 'on' : '') + '" style="height:' + (i * 25) + '%"></i>';
+    for (let i = 1; i <= 4; i++) html += '<i class="' + (i <= bars ? 'ok' : '') + '" style="height:' + (i * 25) + '%"></i>';
     return html + '</span>';
   }
 
@@ -29,7 +29,7 @@
     const util = typeof b.util === 'number' ? b.util : null;
     return '<div class="band"><div class="bhead"><span class="bname">' + OT.esc(b.name) + '</span><span class="muted">' +
       (typeof b.clients === 'number' ? OT.icon('wifi') + ' ' + b.clients : '') + '</span></div>' +
-      '<div class="bar" title="' + OT.esc(OT.T('Utilization')) + '"><i style="width:' + (util ?? 0) + '%' + (util >= 70 ? ';background:var(--warn)' : '') + '"></i></div>' +
+      '<div class="bar' + (util >= 70 ? ' warning' : '') + '" title="' + OT.esc(OT.T('Utilization')) + '"><i style="width:' + (util ?? 0) + '%"></i></div>' +
       '<div class="muted bsub">' + OT.esc(OT.T('Utilization')) + ' ' + (util !== null ? util + ' %' : '–') + '</div></div>';
   }
 
@@ -41,9 +41,7 @@
           ' data-act="' + OT.esc(d.led.ident) + '" data-value="' + v + '">' + OT.esc(OT.T(t)) + '</button>').join('') + '</span>';
     }
     if (d.locate) {
-      const on = !!d.locate.value;
-      html += '<button class="tool' + (on ? ' active' : '') + '"' + (d.locate.action ? '' : ' disabled') + ' data-act="' + OT.esc(d.locate.ident) + '" data-value="' + OT.val(!on) + '">' +
-        OT.icon('circle-dot') + ' ' + OT.esc(OT.T('Locate')) + '</button>';
+      html += OT.toggle(d.locate, OT.T('Locate'));
     }
     html += '<button class="tool" data-act="TileReboot" data-value="true" data-confirm="' + OT.esc(OT.T('Reboot the access point?')) + '">' + OT.icon('rotate') + ' ' + OT.esc(OT.T('Reboot')) + '</button>';
     // Firmware-Update (nur wenn verfügbar), mit Sicherheitsabfrage
@@ -82,7 +80,8 @@
     let html = head + '<div class="bands">' + bands.map(bandCard).join('') + '</div>';
     if (size === 'wide' || size === 'full') {
       html += controls(d);
-      html += list.length ? '<ul class="list">' + list.map(clientRow).join('') + '</ul>' : '<div class="empty">' + OT.esc(OT.T('No clients')) + '</div>';
+      html += '<div class="group grow"><div class="ghead"><span>' + OT.esc(OT.T('Clients')) + '</span></div>' +
+        (list.length ? '<ul class="list">' + list.map(clientRow).join('') + '</ul>' : '<div class="empty">' + OT.esc(OT.T('No clients')) + '</div>') + '</div>';
     }
     return html;
   };

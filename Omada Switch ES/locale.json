@@ -120,7 +120,11 @@
             "Restart PoE at port %d (%s)? The connected device is switched off briefly.": "PoE an Port %d (%s) neu starten? Das angeschlossene Gerät wird kurz ausgeschaltet.",
             "PoE restart failed at port %d: %s": "PoE-Neustart an Port %d fehlgeschlagen: %s",
             "Port %d is protected.": "Port %d ist geschützt.",
-            "Ports": "Ports"
+            "Ports": "Ports",
+            "Temperature": "Temperatur",
+            "Health": "Gesundheit",
+            "WAN %d download load": "WAN %d Auslastung Download",
+            "WAN %d upload load": "WAN %d Auslastung Upload"
         }
     }
 }

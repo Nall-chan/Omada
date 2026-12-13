@@ -177,7 +177,7 @@ Die Instanz bringt eine eigene Kachel mit. Der Inhalt passt sich der Größe der
 
 - **Klein:** nur die Anzahl der verbundenen Clients.
 - **Mittel:** Zähler (gesamt, WLAN, LAN), die Anwesenheit der markierten Clients als farbige Marken sowie die Liste aller verbundenen Clients.
-- **Groß (und maximiert):** zusätzlich die Filter `Clients online` (alle), `WLAN`, `LAN` und `Gesperrt` (nur, wenn es gesperrte Clients gibt), ein Suchfeld sowie die Bedienung je Client.
+- **Groß (und maximiert):** links die Anzahl der verbundenen Clients, darunter die Zähler `WLAN`, `LAN`, `Gast` und `Gesperrt` sowie die Anwesenheit der markierten Clients. Rechts die Liste mit den Filtern `Clients online` (alle), `WLAN`, `LAN` und `Gesperrt` (nur, wenn es gesperrte Clients gibt), einem Suchfeld und der Bedienung je Client. Ein Klick auf einen Zähler links setzt denselben Filter.
 
 Je Client zeigt die Liste den Namen (Gäste gekennzeichnet), bei WLAN-Clients Access Point, Band, SSID und Signalstärke, bei LAN-Clients Switch und Port, sowie die Verbindungsdauer.
 

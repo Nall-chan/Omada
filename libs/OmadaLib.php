@@ -302,7 +302,8 @@ namespace Omada\Api
          * - Werte sensibler Schlüssel (SensitiveKeys, AnonymizeKeys) werden entfernt.
          * - MAC-Adressen werden einheitlich durch Platzhalter 02-00-00-00-00-NN ersetzt (Bezüge bleiben erhalten).
          * - Öffentliche IPv4-Adressen werden durch 203.0.113.N, globale IPv6-Adressen durch 2001:db8::N ersetzt.
-         *   Private Adressen (LAN) bleiben erhalten.
+         *   Private Adressen (LAN) bleiben erhalten, außer IPv6-Adressen mit EUI-64-Schnittstellenkennung (…ff:fe…):
+         *   Sie enthalten die MAC-Adresse und werden durch fe80::N (link-local) bzw. fd00::N ersetzt.
          *
          * @param array $Map Zuordnung Original => Ersatz (über mehrere Aufrufe gleich halten)
          */
@@ -341,12 +342,14 @@ namespace Omada\Api
                 }
                 return $Map[$Key];
             }, $Data);
-            if (str_contains($Data, ':') && (filter_var($Data, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false)) {
+            if (str_contains($Data, ':') && (filter_var($Data, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false)) {
                 $Key = 'ip6:' . strtolower($Data);
-                if (!isset($Map[$Key])) {
-                    $Map[$Key] = '2001:db8::' . dechex(count($Map) + 1);
+                if (filter_var($Data, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false) {
+                    $Map[$Key] ??= '2001:db8::' . dechex(count($Map) + 1);
+                } elseif (self::IsEui64($Data)) {
+                    $Map[$Key] ??= (str_starts_with(strtolower($Data), 'fe80:') ? 'fe80::' : 'fd00::') . dechex(count($Map) + 1);
                 }
-                $Data = $Map[$Key];
+                $Data = $Map[$Key] ?? $Data;
             }
             return $Data;
         }
@@ -473,6 +476,15 @@ namespace Omada\Api
                 throw new ApiException($Text, $Code);
             }
             return $Data[self::Result] ?? null;
+        }
+
+        /**
+         * IPv6-Adresse mit EUI-64-Schnittstellenkennung (aus der MAC gebildet, Bytes 11/12 = ff fe).
+         */
+        private static function IsEui64(string $Ip): bool
+        {
+            $Bin = @inet_pton($Ip);
+            return is_string($Bin) && (strlen($Bin) === 16) && ($Bin[11] === "\xff") && ($Bin[12] === "\xfe");
         }
     }
 }

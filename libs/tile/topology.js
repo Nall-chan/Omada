@@ -10,7 +10,7 @@
   // Reihenfolge der Wurzeln: Gateway oben links, dann Switches
   const ORDER = { gateway: 0, switch: 1, ap: 2, 'omada controller': 3, other: 4 };
   // Gerätestatus (Protocol::DeviceStatus): 1 = verbunden, 0 = getrennt, 3–6 = Heartbeat/isoliert/Neustart/Update, 2/7 = ausstehend/Einrichtung
-  const statusClass = s => s === 1 ? 'on' : (s === 0 ? 'err' : (s >= 3 && s <= 6 ? 'warn' : ''));
+  const statusClass = s => s === 1 ? 'ok' : (s === 0 ? 'error' : (s >= 3 && s <= 6 ? 'warning' : ''));
   const STATUS = ['Disconnected', 'Connected', 'Pending', 'Heartbeat missed', 'Isolated', 'Rebooting', 'Upgrading', 'Provisioning'];
 
   // Baum aufbauen und Positionen berechnen: Blätter der Reihe nach, Eltern mittig über ihren Kindern
@@ -83,17 +83,13 @@
 
   function ssidBar(ssids) {
     if (!Array.isArray(ssids) || ssids.length === 0) return '';
-    return '<div class="ssids">' + ssids.map(v => {
-      const on = !!v.value;
-      const q = OT.F(on ? 'Switch off %s?' : 'Switch on %s?', v.name);
-      return '<button class="ssid' + (on ? ' on' : '') + '"' + (v.action ? '' : ' disabled') + ' data-act="' + OT.esc(v.ident) + '" data-value="' + OT.val(!on) +
-        '" data-confirm="' + OT.esc(q) + '" title="' + OT.esc(v.name + ': ' + OT.vtext(v)) + '">' + OT.icon('wifi') + '<span>' + OT.esc(v.name) + '</span></button>';
-    }).join('') + '</div>';
+    // Schalter je SSID (einheitlicher Baustein .toggle), mit Sicherheitsabfrage
+    return '<div class="ssids">' + ssids.map(v => OT.toggle(v, v.name, OT.F(v.value ? 'Switch off %s?' : 'Switch on %s?', v.name))).join('') + '</div>';
   }
 
   // Alarmfenster: ungelöste Alarme getrennt von den gelösten der letzten 24 h
   const when = t => t ? new Date(t * 1000).toLocaleString(undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-  const levelClass = l => /error|critical|emergency|alert/i.test(l) ? 'err' : (/warn/i.test(l) ? 'warn' : '');
+  const levelClass = l => /error|critical|emergency|alert/i.test(l) ? 'error' : (/warn/i.test(l) ? 'warning' : '');
   function alertRows(list, empty) {
     if (!Array.isArray(list) || list.length === 0) return '<div class="muted">' + OT.esc(OT.T(empty)) + '</div>';
     return list.map(a => '<div class="alert ' + levelClass(a.level) + '" title="' + OT.esc(a.key) + '">' + OT.icon('circle-exclamation') +
@@ -143,11 +139,15 @@
       '<span class="badge">' + OT.esc(OT.F('%d clients', clients)) + '</span>';
     head += healthBadge(d) + alertBadge(d);
     head += '</div>';
+    // Abweichung vom Zwei-Spalten-Aufbau: Die Topologie braucht die volle Breite der Kachel,
+    // Kennzahlen stehen deshalb als Kennzeichen in der Kopfzeile, die SSID-Schalter darunter.
     let html = head + diagram(topo, size);
     if (size === 'wide' || size === 'full') {
       html += ssidBar(d.ssids);
       const last = d.lastAlert && d.lastAlert.value ? d.lastAlert : null;
-      if (last) html += '<div class="lastalert" data-on="alerts" title="' + OT.esc(last.name) + '">' + OT.icon('circle-exclamation') + '<span>' + OT.esc(OT.vtext(last)) + '</span></div>';
+      // Symbol in der Farbe aus der Darstellung der Variable (Vorrang), sonst Ereignisfarbe (CSS)
+      const lastColor = last ? OT.color(last.color) : '';
+      if (last) html += '<div class="lastalert" data-on="alerts" title="' + OT.esc(last.name) + '"' + (lastColor ? ' style="--event:' + lastColor + '"' : '') + '>' + OT.icon('circle-exclamation') + '<span>' + OT.esc(OT.vtext(last)) + '</span></div>';
     }
     return html;
   };

@@ -141,6 +141,17 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 
 ### 2. Changelog
 
+Version 0.94:
+
+- Omada Gateway: WAN-Download- und Upload-Rate korrigiert (der Controller liefert KiB/s, angezeigt wurden bisher rund 2,4 % zu wenig). SFP-WAN-Ports und USB-Modem werden jetzt ebenfalls als WAN-Port erfasst. Ein WAN-Port ohne Adresse zeigt eine leere IP-Adresse statt `0.0.0.0`. Meldet das Gateway als öffentliche IP-Adresse seine eigene LAN-Adresse, wird sie nicht mehr übernommen.
+- Omada Gateway: Neue Variablen `Temperatur` sowie `WAN n Auslastung Download` und `WAN n Auslastung Upload` (Anteil der im Controller eingestellten Bandbreite).
+- Omada AP, Omada Switch und Omada Gateway: Neue Variable `Gesundheit` (Health-Wert laut Controller, Abfrage alle 5 Minuten). Liefert der Controller keinen Wert, wird keine Variable angelegt.
+- Testdaten sammeln: IPv6-Adressen, die aus der MAC-Adresse gebildet sind (EUI-64), werden jetzt ebenfalls ersetzt.
+- Kacheln (Site, Clients, Access Point, Switch): Aussehen an das einheitliche Kachel-Design angeglichen. Die Akzentfarbe der Visualisierung steht nur noch für Bedienung (gewählt, an), Zustände haben einheitliche Farben (in Ordnung grün, Warnung gelb, Fehler in der Fehlerfarbe der Visualisierung), Balken die Diagrammfarbe. Geräte im Neustart oder Update erscheinen in der Topologie gelb statt orange.
+- Omada Site: Die SSID-Schalter der Kachel sind jetzt Schalter statt gefüllter Schaltflächen.
+- Omada Clients: Die breite Kachel zeigt links die Anzahl der Clients mit den Zählern WLAN, LAN, Gast und Gesperrt (Klick setzt den Filter) und rechts die Liste mit Filter und Suche.
+- Omada AP: Die Ortung ist in der Kachel jetzt ein Schalter; die Client-Liste steht in einer eigenen Gruppe.
+
 Version 0.93:
 
 - Omada Site, Omada Clients und Geräte: Ist die Omada IO nicht aktiv oder getrennt, ruhen die zyklischen Abfragen (bisher jede Minute die Meldung „Instanz hat keine aktive übergeordnete Instanz“ im Log). Sobald die Omada IO wieder aktiv ist, laufen sie von selbst weiter.

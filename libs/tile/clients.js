@@ -21,7 +21,7 @@
     const lvl = typeof c.signal === 'number' ? c.signal : null;
     const bars = lvl === null ? 0 : Math.max(1, Math.min(4, Math.ceil(lvl / 25)));
     let html = '<span class="sig" title="' + OT.esc((lvl !== null ? lvl + ' %' : '') + (typeof c.rssi === 'number' ? ' · ' + c.rssi + ' dBm' : '')) + '">';
-    for (let i = 1; i <= 4; i++) html += '<i class="' + (i <= bars ? 'on' : '') + '" style="height:' + (i * 25) + '%"></i>';
+    for (let i = 1; i <= 4; i++) html += '<i class="' + (i <= bars ? 'ok' : '') + '" style="height:' + (i * 25) + '%"></i>';
     return html + '</span>';
   }
 
@@ -82,7 +82,12 @@
 
   function presence(tracked) {
     if (!Array.isArray(tracked) || tracked.length === 0) return '';
-    return '<div class="chips">' + tracked.map(v => '<span class="chip' + (v.value ? ' on' : '') + '" title="' + OT.esc(OT.vtext(v)) + '"><span class="dot' + (v.value ? ' on' : '') + '"></span>' + OT.esc(v.name) + '</span>').join('') + '</div>';
+    // Punkt in der Farbe aus der Darstellung der Variable (Vorrang); ohne Farbe dort: anwesend = OK, abwesend gedimmt
+    return '<div class="chips">' + tracked.map(v => {
+      const color = OT.color(v.color);
+      return '<span class="badge' + (v.value ? '' : ' off') + '" title="' + OT.esc(OT.vtext(v)) + '"><span class="dot' + (v.value ? ' ok' : '') + '"' +
+        (color ? ' style="background:' + color + '"' : '') + '></span>' + OT.esc(v.name) + '</span>';
+    }).join('') + '</div>';
   }
 
   OT.render = (d, size) => {
@@ -93,15 +98,28 @@
     if (size === 'mini') {
       return '<div class="kpi"><div class="big">' + total + '</div><div class="sub">' + OT.esc(OT.T('online')) + '</div></div>';
     }
-    let head = '<div class="head"><span class="badge">' + total + ' ' + OT.esc(OT.T('Clients online')) + '</span>';
-    if (counts.Wireless) head += '<span class="badge">' + OT.icon('wifi') + ' ' + counts.Wireless.value + '</span>';
-    if (counts.Wired) head += '<span class="badge">' + OT.icon('network-wired') + ' ' + counts.Wired.value + '</span>';
-    head += '</div>';
-    let html = head + presence(d.tracked);
     const tabs = [['all', OT.T('Clients online')], ['wireless', OT.T('Wireless')], ['wired', OT.T('Wired')]];
     if (blocked.length) tabs.push(['blocked', OT.T('Blocked') + ' (' + blocked.length + ')']);
     if (!tabs.some(t => t[0] === filter)) filter = 'all';
-    if (size !== 'compact') {
+    let html = '';
+    if (size === 'compact') {
+      // Kompakt: Kennzahlen als Kennzeichen in der Kopfzeile, darunter Anwesenheit und die Liste ohne Filter
+      html = '<div class="head"><span class="badge">' + total + ' ' + OT.esc(OT.T('Clients online')) + '</span>';
+      if (counts.Wireless) html += '<span class="badge">' + OT.icon('wifi') + ' ' + counts.Wireless.value + '</span>';
+      if (counts.Wired) html += '<span class="badge">' + OT.icon('network-wired') + ' ' + counts.Wired.value + '</span>';
+      html += '</div>' + presence(d.tracked);
+    } else {
+      // Breit und groß: links Kennzahl, Legende mit Zählern (gleiche Auswahl wie die Chips) und Anwesenheit, rechts die Liste
+      const legend = (key, icon, text, n) => {
+        const inner = OT.icon(icon) + '<span>' + OT.esc(text) + '</span><b>' + n + '</b>';
+        return key ? '<button class="' + (filter === key ? 'on' : '') + '" data-on="filter" data-f="' + key + '">' + inner + '</button>' : '<div>' + inner + '</div>';
+      };
+      html = '<div class="cols"><div class="col side"><button class="kpi" data-on="filter" data-f="all"><div class="big">' + total + '</div><div class="sub">' + OT.esc(OT.T('Clients online')) + '</div></button><div class="legend">';
+      if (counts.Wireless) html += legend('wireless', 'wifi', OT.T('Wireless'), counts.Wireless.value);
+      if (counts.Wired) html += legend('wired', 'network-wired', OT.T('Wired'), counts.Wired.value);
+      if (counts.Guests) html += legend('', 'user-clock', OT.T('Guest'), counts.Guests.value);
+      if (blocked.length) html += legend('blocked', 'ban', OT.T('Blocked'), blocked.length);
+      html += '</div>' + presence(d.tracked) + '</div><div class="col main"><div class="group grow">';
       html += '<div class="filterbar"><div class="seg">' + tabs.map(([k, t]) => '<button class="' + (filter === k ? 'on' : '') + '" data-on="filter" data-f="' + k + '">' + OT.esc(t) + '</button>').join('') + '</div>' +
         '<input type="search" data-search placeholder="' + OT.esc(OT.T('Search')) + '" value="' + OT.esc(search) + '"></div>';
     }
@@ -113,6 +131,7 @@
       rows = list.map(c => clientRow(c, size));
     }
     html += rows.length ? '<ul class="list">' + rows.join('') + '</ul>' : '<div class="empty">' + OT.esc(OT.T('No clients')) + '</div>';
+    if (size !== 'compact') html += '</div></div></div>';
     return html;
   };
 })();

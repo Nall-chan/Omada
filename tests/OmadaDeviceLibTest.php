@@ -111,20 +111,28 @@ class OmadaDeviceLibTest extends TestCase
 
     public function testGatewayValues(): void
     {
-        // Aufbau laut Doku (getWanStatus), nicht live: WAN, WAN/LAN im LAN-Modus, LAN
+        // Aufbau laut Doku (getWanStatus) und Testdaten ER8411: WAN, WAN/LAN im LAN-Modus, LAN, WAN/LAN als WAN, SFP+ WAN (type 3) ohne Adresse
         $Ports = [
             ['port' => 1, 'type' => 0, 'mode' => 0, 'status' => 1, 'internetState' => 1, 'ip' => '203.0.113.7', 'rxRate' => 12500, 'txRate' => 1250, 'latency' => 12, 'loss' => 0.5, 'isp' => 'Provider'],
             ['port' => 2, 'type' => 1, 'mode' => 1, 'status' => 1],
             ['port' => 3, 'type' => 2, 'status' => 1],
-            ['port' => 4, 'type' => 1, 'mode' => 0, 'status' => 0, 'internetState' => 0, 'wanPortIpv4Config' => ['ip' => '198.51.100.2']]
+            ['port' => 4, 'type' => 1, 'mode' => 0, 'status' => 0, 'internetState' => 0, 'wanPortIpv4Config' => ['ip' => '198.51.100.2']],
+            ['port' => 5, 'type' => 3, 'mode' => 0, 'status' => 0, 'internetState' => 0, 'ip' => '0.0.0.0', 'rxRate' => 0, 'txRate' => 0],
+            ['port' => 6, 'type' => 1, 'mode' => 0, 'status' => 1, 'internetState' => 1, 'ip' => '203.0.113.4', 'rxRate' => 7906, 'txRate' => 30]
         ];
         $Values = DeviceData::WanValues($Ports);
         $this->assertTrue($Values['Wan1Link'][2]);
         $this->assertTrue($Values['Wan1Internet'][2]);
         $this->assertSame('203.0.113.7', $Values['Wan1IP'][2]);
-        // KB/s → Mbit/s (Annahme 1 KB = 1000 Byte)
-        $this->assertEqualsWithDelta(100.0, $Values['Wan1Download'][2], 0.001);
-        $this->assertEqualsWithDelta(10.0, $Values['Wan1Upload'][2], 0.001);
+        // KiB/s → Mbit/s (12500 KiB/s = 102,4 Mbit/s)
+        $this->assertEqualsWithDelta(102.4, $Values['Wan1Download'][2], 0.001);
+        $this->assertEqualsWithDelta(10.24, $Values['Wan1Upload'][2], 0.001);
+        // Testdaten ER8411: rxRate 7906 entspricht downloadSpeed 64 765 952 bit/s der ISP-Last, txRate 30 = 245 760 bit/s
+        $this->assertEqualsWithDelta(64.765952, $Values['Wan6Download'][2], 0.001);
+        $this->assertEqualsWithDelta(0.24576, $Values['Wan6Upload'][2], 0.001);
+        // SFP+ WAN (type 3) wird berücksichtigt, ohne Adresse leer statt 0.0.0.0
+        $this->assertFalse($Values['Wan5Link'][2]);
+        $this->assertSame('', $Values['Wan5IP'][2]);
         $this->assertSame(12, $Values['Wan1Latency'][2]);
         $this->assertSame('Provider', $Values['Wan1Provider'][2]);
         $this->assertSame([Variables::WanLink, 1], array_slice($Values['Wan1Link'], 0, 2));
@@ -136,6 +144,28 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertArrayNotHasKey('Wan4Download', $Values);
         $this->assertSame('203.0.113.9', DeviceData::GatewayValues(['publicIp' => '203.0.113.9'])[Variables::PublicIP][2]);
         $this->assertSame([], DeviceData::GatewayValues([]));
+        // Testdaten ER8411: Temperatur, ISP-Last nur des eigenen Gateways
+        $this->assertSame(54.0, DeviceData::GatewayInfoValues(['temp' => 54])['Temperature'][2]);
+        $this->assertSame([], DeviceData::GatewayInfoValues([]));
+        $Load = ['data' => [
+            ['mac' => 'AA-BB-CC-00-00-01', 'ispInfo' => ['ispArr' => [
+                ['port' => 1, 'downloadSpeed' => '0.0'],
+                ['port' => 4, 'downloadPercent' => 61.8, 'uploadPercent' => 0.6]
+            ]]],
+            ['mac' => 'AA-BB-CC-00-00-02', 'ispInfo' => ['ispArr' => [['port' => 2, 'downloadPercent' => 5]]]]
+        ]];
+        $Values = DeviceData::IspLoadValues($Load, 'AA-BB-CC-00-00-01');
+        $this->assertSame(61.8, $Values['Wan4DownloadLoad'][2]);
+        $this->assertSame(0.6, $Values['Wan4UploadLoad'][2]);
+        $this->assertArrayNotHasKey('Wan1DownloadLoad', $Values);
+        $this->assertArrayNotHasKey('Wan2DownloadLoad', $Values);
+        // Health: gültiger Wert, keine Daten (-1) und offline (-3) nicht übernehmen
+        $this->assertSame(10, DeviceData::HealthValues(['score' => 10])['Health'][2]);
+        $this->assertSame(0, DeviceData::HealthValues(['score' => 0])['Health'][2]);
+        $this->assertSame([], DeviceData::HealthValues(['score' => -1]));
+        $this->assertSame([], DeviceData::HealthValues(['score' => -3]));
+        // ER8411 meldet als publicIp die eigene LAN-Adresse: nicht übernehmen
+        $this->assertSame([], DeviceData::GatewayValues(['publicIp' => '192.168.0.1', 'ip' => '192.168.0.1']));
     }
 
     public function testClientDetails(): void
