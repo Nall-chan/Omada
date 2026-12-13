@@ -12,7 +12,7 @@
 Anbindung eines TP-Link Omada Software Defined Networking (SDN) Controllers an Symcon über die offizielle Open API des Controllers.
 
 > [!WARNING]
-> Die Library befindet sich in der Testphase (Version 0.90). Statusvariablen und Funktionen können sich bis zur Version 1.00 noch ändern.
+> Die Library befindet sich in der Testphase. Statusvariablen und Funktionen können sich bis zur Version 1.00 noch ändern.
 
 ## Inhaltsverzeichnis <!-- omit in toc -->
 
@@ -51,9 +51,9 @@ Anbindung eines TP-Link Omada Software Defined Networking (SDN) Controllers an S
 - Firmware: verfügbare Updates je Gerät anzeigen und starten; PoE eines Switch-Ports neu starten.
 - Eigene Aktionen für Ereignisse, Ablaufpläne und den Skript-Editor (Neustart, Ortung, LED, Firmware, Ports, PoE, Clients, SSID).
 - Testdaten: anonymisierte Rohdaten je Gerät als Datei, z. B. für Fehlermeldungen im Forum.
-- Access Points: Zustand, Auslastung, Clients und Datenraten je Band, LED, Ortung, Neustart.
-- Switches: Zustand, Link und PoE je Port, Ports und PoE schalten, LED, Ortung, Neustart.
-- Gateways: Zustand, öffentliche IP und je WAN-Port Verbindung, Internetzugang, Raten, Latenz und Paketverlust (nach Herstellerdoku, noch nicht mit einem Gateway getestet).
+- Access Points: Zustand, Health-Wert, Auslastung, Clients und Datenraten je Band, LED, Ortung, Neustart.
+- Switches: Zustand, Health-Wert, Link und PoE je Port, Ports und PoE schalten, LED, Ortung, Neustart.
+- Gateways: Zustand, Temperatur, Health-Wert, öffentliche IP und je WAN-Port Verbindung, Internetzugang, Raten, Auslastung, Latenz und Paketverlust.
 - Clients: Anzahl der Clients, Anwesenheit ausgewählter Clients, Clients sperren, entsperren und neu verbinden.
 - Eigene Kacheln für die Kachel-Visualisierung: Topologie der Site, Switch-Frontpanel, Access Point und Client-Liste.
 
@@ -63,7 +63,7 @@ Anbindung eines TP-Link Omada Software Defined Networking (SDN) Controllers an S
 
 Die Library nutzt ausschließlich die Open API (Northbound API) des Omada Controllers. Geräte werden nicht direkt angesprochen, sondern immer über den Controller.
 
-Das Modul für Omada-Gateways ist nach der Herstellerdoku umgesetzt und noch nicht mit einem echten Gateway getestet.
+Das Modul für Omada-Gateways ist nach der Herstellerdoku umgesetzt und mit Testdaten eines Nutzers (ER8411) geprüft, aber noch nicht live an einem Gateway getestet.
 
 ### Zur Integration von Geräten
 
@@ -113,7 +113,7 @@ Wie [Omada Switch](Omada%20Switch/), für Switches der Omada Agile Series (ES).
 
 ### [Omada Gateway](Omada%20Gateway/)
 
-Instanz für ein Omada Gateway mit Zustand, öffentlicher IP und dem Zustand der WAN-Ports, Ortung und Neustart.
+Instanz für ein Omada Gateway mit Zustand, Temperatur, öffentlicher IP und dem Zustand und der Auslastung der WAN-Ports, Ortung und Neustart.
 
 ### [Omada Clients](Omada%20Clients/)
 
