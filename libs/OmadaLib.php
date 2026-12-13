@@ -949,6 +949,9 @@ namespace Omada\Discovery
     {
         public const Port = 27001;
 
+        /** Erste Controller-Version mit Open API (Release Note OC300, Controller 5.12.9; TP-Link-Forum). */
+        public const MinOpenApiVersion = '5.12';
+
         /** API-Version, die die Omada-App (2026) meldet. */
         public const ApiProtocol = '1.14.0';
 
@@ -1003,6 +1006,17 @@ namespace Omada\Discovery
         /**
          * Adresse für die Omada IO (https://ip:port).
          */
+        /**
+         * true, wenn der Controller laut gemeldeter Version eine Open API hat. Ohne Version: true (nicht bekannt, nicht sperren).
+         */
+        public static function SupportsOpenApi(string $Version): bool
+        {
+            if (!preg_match('/^\d+(\.\d+)*/', trim($Version), $Match)) {
+                return true;
+            }
+            return version_compare($Match[0], self::MinOpenApiVersion, '>=');
+        }
+
         public static function HostUrl(array $Controller): string
         {
             return 'https://' . $Controller['ip'] . ':' . (int) ($Controller['httpsPort'] ?? 8043);

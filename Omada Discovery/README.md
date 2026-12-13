@@ -33,6 +33,7 @@ Suche nach Omada Controllern im Netzwerk.
 
 - Sucht Omada Controller (Software-, Hardware-Controller) im lokalen Netz, auf dieselbe Weise wie die Omada-App: Broadcast an UDP-Port 27001, die Antwort des Controllers ist verschlüsselt und wird mit einem bei jeder Suche neu erzeugten Schlüssel gelesen.
 - Zeigt je Controller IP-Adresse, Name, Modell und Version an.
+- Controller vor Version 5.12 haben keine Open API: Sie erscheinen mit dem Zusatz `(keine Open API)` hinter der Version und lassen sich nicht anlegen.
 - Legt den [Omada Konfigurator](../Omada%20Configurator/) an, dazu die [Omada IO](../Omada%20IO/) mit vorausgefüllter Adresse (`https://<IP>:<HTTPS-Port>`) und Omada-ID sowie einen UDP Socket (Port 5514) für Syslog.
 - Ordnet vorhandene Konfiguratoren über die Omada-ID ihrer Omada IO zu (Eigenschaft `Omada-ID` der IO), denn jede Omada-ID ist eindeutig. Weitere Konfiguratoren an einer IO mit derselben oder ohne eingetragene Omada-ID erscheinen rot ohne Zuordnung; antwortet unter der Adresse ihrer IO kein Controller, steht dort `Nicht gefunden`.
 - Omada IO Instanzen ohne Konfigurator erscheinen grün (bei passender Omada-ID in der Zeile des Controllers): `Erstellen` legt dann nur den Konfigurator an und verbindet ihn mit der vorhandenen IO.
@@ -42,6 +43,7 @@ Die Suche dauert etwa 2 Sekunden. Die Gerätesuche der Konsole fragt die Discove
 ## 2. Voraussetzungen
 
 - Symcon ab Version 8.1
+- Omada Controller ab Version 5.12 (Open API) im selben Netzsegment
 
 ## 3. Software-Installation
 

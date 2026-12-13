@@ -63,6 +63,12 @@ class OmadaLibTest extends TestCase
         $Controller = Omada\Discovery\Discovery::ParseResponse(pack('N', strlen($Answer)) . $Answer, $Key);
         $this->assertSame('abc123', $Controller['id']);
         $this->assertSame('https://192.168.1.2:8043', Omada\Discovery\Discovery::HostUrl($Controller));
+        // Open API erst ab Controller 5.12; unbekannte Version sperrt nicht
+        $this->assertTrue(Omada\Discovery\Discovery::SupportsOpenApi('6.4.0.33'));
+        $this->assertTrue(Omada\Discovery\Discovery::SupportsOpenApi('5.12.9'));
+        $this->assertFalse(Omada\Discovery\Discovery::SupportsOpenApi('5.9.31'));
+        $this->assertFalse(Omada\Discovery\Discovery::SupportsOpenApi('1.2.3 Build 20200430'));
+        $this->assertTrue(Omada\Discovery\Discovery::SupportsOpenApi(''));
         // Ungültige Antworten
         $this->assertNull(Omada\Discovery\Discovery::ParseResponse('', $Key));
         $this->assertNull(Omada\Discovery\Discovery::ParseResponse(pack('N', 2) . '{}', $Key));

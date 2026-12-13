@@ -77,7 +77,7 @@ Für die sofortige Aktualisierung bei Ereignissen sendet der Controller seine Me
 ## 2. Voraussetzungen
 
 - Symcon ab Version 8.1
-- Omada Software Controller, Hardware Controller oder Cloud-Based Controller mit aktivierter Open API (getestet mit Controller 6.4)
+- Omada Software Controller, Hardware Controller oder Cloud-Based Controller mit aktivierter Open API, ab Controller-Version 5.12 (getestet mit Controller 6.4). Ältere Controller, z. B. ein OC200 mit Firmware 1.x, haben keine Open API und werden nicht unterstützt.
 
 ## 3. Software-Installation
 
@@ -140,6 +140,10 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 | Omada Clients             | Gerät        | {22C955CC-6574-4837-9689-875E2DC0DB8E} |
 
 ### 2. Changelog
+
+Version 0.95:
+
+- Omada Discovery: Controller ohne Open API (vor Version 5.12) erscheinen mit dem Zusatz „(keine Open API)“ und lassen sich nicht mehr anlegen.
 
 Version 0.94:
 

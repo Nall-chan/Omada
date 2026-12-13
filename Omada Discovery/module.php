@@ -126,6 +126,11 @@ class OmadaDiscovery extends IPSModuleStrict
                     }
                 }
             }
+            // Controller ohne Open API (vor 5.12): nicht zum Anlegen anbieten, die Library kann ihn nicht ansprechen.
+            if (!Discovery::SupportsOpenApi($Row['version'])) {
+                unset($Row['create']);
+                $Row['version'] = sprintf($this->Translate('%s (no Open API)'), $Row['version']);
+            }
             $Values[] = $Row;
         }
         // Übrige Omada IO ohne Konfigurator: grün, Erstellen legt den Konfigurator an der vorhandenen IO an
