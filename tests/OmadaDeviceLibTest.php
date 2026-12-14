@@ -168,6 +168,96 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertSame([], DeviceData::GatewayValues(['publicIp' => '192.168.0.1', 'ip' => '192.168.0.1']));
     }
 
+    public function testGatewayPortList(): void
+    {
+        // Aufbau wie Testdaten ER8411 (gekürzt, Werte erfunden): fester SFP+ WAN ohne Link, SFP+ LAN zum Switch,
+        // freier SFP-Port, WAN/LAN als WAN, belegter Kupferport ohne Omada-Gerät, gesperrter Port mit PoE, USB-Modem
+        $Ports = [
+            ['port' => 1, 'name' => 'SFP+ WAN1', 'type' => 3, 'physicalType' => 2, 'mode' => 0],
+            ['port' => 2, 'name' => 'SFP+ WAN/LAN2', 'type' => 1, 'physicalType' => 2, 'mode' => 1],
+            ['port' => 3, 'name' => 'SFP WAN/LAN3', 'type' => 1, 'physicalType' => 1, 'mode' => 1],
+            ['port' => 4, 'name' => 'WAN/LAN4', 'type' => 1, 'physicalType' => 0, 'mode' => 0],
+            ['port' => 5, 'name' => 'WAN/LAN5', 'type' => 1, 'physicalType' => 0, 'mode' => 1],
+            ['port' => 6, 'name' => 'LAN6', 'type' => 2, 'physicalType' => 0],
+            ['port' => 12, 'name' => 'USB Modem', 'type' => 4, 'mode' => -1]
+        ];
+        $Details = [
+            'portDetails' => [
+                ['port' => 1, 'speed' => 1, 'duplex' => 1, 'rx' => 0, 'tx' => 0],
+                ['port' => 2, 'speed' => 5, 'duplex' => 2, 'rx' => 1000, 'tx' => 2000],
+                ['port' => 3, 'speed' => 1, 'duplex' => 1, 'rx' => 0, 'tx' => 0],
+                ['port' => 4, 'speed' => 2, 'duplex' => 2, 'rx' => 500, 'tx' => 50],
+                ['port' => 5, 'speed' => 3, 'duplex' => 2, 'rx' => 10, 'tx' => 20],
+                ['port' => 6, 'speed' => 1, 'duplex' => 1, 'rx' => 0, 'tx' => 0],
+                ['port' => 12, 'rx' => 0, 'tx' => 0]
+            ],
+            'downlinkList' => [['port' => 2, 'name' => 'SFP+ WAN/LAN2', 'deviceName' => 'Switch A']]
+        ];
+        $Info = ['portConfigs' => [
+            ['port' => 1, 'linkSpeed' => 10000, 'status' => 1],
+            ['port' => 2, 'linkSpeed' => 10000, 'status' => 1],
+            ['port' => 6, 'linkSpeed' => 0, 'status' => 0, 'poeMode' => 1]
+        ]];
+        $Wan = [
+            ['port' => 1, 'type' => 3, 'mode' => 0, 'status' => 0, 'internetState' => 0, 'ip' => '0.0.0.0', 'rxRate' => 0, 'txRate' => 0],
+            ['port' => 4, 'type' => 1, 'mode' => 0, 'status' => 1, 'internetState' => 1, 'ip' => '203.0.113.4', 'portDesc' => 'DSL', 'rxRate' => 7906, 'txRate' => 30, 'poe' => false]
+        ];
+        $Load = ['data' => [['mac' => 'AA-BB-CC-00-00-01', 'ispInfo' => ['ispArr' => [['port' => 4, 'downloadPercent' => 61.8, 'uploadPercent' => 0.6]]]]]];
+        $List = DeviceData::GatewayPortList($Ports, $Details, $Info, $Wan, $Load, 'AA-BB-CC-00-00-01');
+        $ByPort = array_column($List, null, 'port');
+        $this->assertSame([1, 2, 3, 4, 5, 6, 12], array_column($List, 'port'));
+        $this->assertSame(['wan', 'lan', 'lan', 'wan', 'lan', 'lan', 'usb'], array_column($List, 'kind'));
+        // WAN: Link aus wan-status, ohne Link keine Geschwindigkeit und leere IP
+        $this->assertFalse($ByPort[1]['link']);
+        $this->assertNull($ByPort[1]['speed']);
+        $this->assertSame('', $ByPort[1]['ip']);
+        $this->assertTrue($ByPort[4]['link']);
+        $this->assertTrue($ByPort[4]['internet']);
+        $this->assertSame(100, $ByPort[4]['speed']);
+        $this->assertSame('DSL', $ByPort[4]['desc']);
+        $this->assertEqualsWithDelta(64.77, $ByPort[4]['rx'], 0.001);
+        $this->assertSame(61.8, $ByPort[4]['loadDown']);
+        // LAN: Omada-Gerät aus downlinkList = Link; ohne Gerät 10 Mbit/s halb ohne Verkehr = kein Link, sonst Link
+        $this->assertTrue($ByPort[2]['link']);
+        $this->assertSame('Switch A', $ByPort[2]['device']);
+        $this->assertSame(10000, $ByPort[2]['speed']);
+        $this->assertSame(2, $ByPort[2]['phys']);
+        $this->assertFalse($ByPort[3]['link']);
+        $this->assertTrue($ByPort[5]['link']);
+        $this->assertSame(1000, $ByPort[5]['speed']);
+        $this->assertNull($ByPort[5]['device']);
+        $this->assertArrayNotHasKey('internet', $ByPort[5]);
+        // Konfiguration: gesperrt und PoE nur, wenn gemeldet; ohne Eintrag unbekannt (null)
+        $this->assertFalse($ByPort[6]['enable']);
+        $this->assertTrue($ByPort[6]['poe']);
+        $this->assertTrue($ByPort[2]['enable']);
+        $this->assertNull($ByPort[5]['enable']);
+        $this->assertFalse($ByPort[4]['poe']);
+        $this->assertFalse($ByPort[12]['link']);
+        // Link-Variablen nur für LAN-Ports
+        $Values = DeviceData::GatewayPortValues($List);
+        $this->assertSame(['Port2Link', 'Port3Link', 'Port5Link', 'Port6Link'], array_keys($Values));
+        $this->assertTrue($Values['Port2Link'][2]);
+        $this->assertFalse($Values['Port3Link'][2]);
+        $this->assertSame([], DeviceData::GatewayPortList([], $Details, $Info, $Wan, $Load, 'AA-BB-CC-00-00-01'));
+    }
+
+    public function testGatewayTileTexts(): void
+    {
+        // Jeder Text des Kachel-Skripts steht in TileTexts des Moduls und ist übersetzt
+        preg_match_all("/OT\\.[TF]\\('([^']+)'/", file_get_contents(__DIR__ . '/../libs/tile/gateway.js'), $Match);
+        $this->assertSame(1, preg_match('/const TileTexts = \[(.*?)\];/s', file_get_contents(__DIR__ . '/../Omada Gateway/module.php'), $Const));
+        preg_match_all("/'((?:[^'\\\\]|\\\\.)*)'/", $Const[1], $Items);
+        $Keys = $Items[1];
+        $Locale = json_decode(file_get_contents(__DIR__ . '/../Omada Gateway/locale.json'), true)['translations']['de'];
+        foreach (array_unique($Match[1]) as $Text) {
+            $this->assertContains($Text, $Keys, 'TileTexts: ' . $Text);
+        }
+        foreach ($Keys as $Text) {
+            $this->assertArrayHasKey($Text, $Locale, 'locale: ' . $Text);
+        }
+    }
+
     public function testClientDetails(): void
     {
         $Clients = [

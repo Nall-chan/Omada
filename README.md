@@ -53,9 +53,9 @@ Anbindung eines TP-Link Omada Software Defined Networking (SDN) Controllers an S
 - Testdaten: anonymisierte Rohdaten je Gerät als Datei, z. B. für Fehlermeldungen im Forum.
 - Access Points: Zustand, Health-Wert, Auslastung, Clients und Datenraten je Band, LED, Ortung, Neustart.
 - Switches: Zustand, Health-Wert, Link und PoE je Port, Ports und PoE schalten, LED, Ortung, Neustart.
-- Gateways: Zustand, Temperatur, Health-Wert, öffentliche IP und je WAN-Port Verbindung, Internetzugang, Raten, Auslastung, Latenz und Paketverlust.
+- Gateways: Zustand, Temperatur, Health-Wert, öffentliche IP, je WAN-Port Verbindung, Internetzugang, Raten, Auslastung, Latenz und Paketverlust, je Port Art, Link, Geschwindigkeit und angeschlossenes Omada-Gerät.
 - Clients: Anzahl der Clients, Anwesenheit ausgewählter Clients, Clients sperren, entsperren und neu verbinden.
-- Eigene Kacheln für die Kachel-Visualisierung: Topologie der Site, Switch-Frontpanel, Access Point und Client-Liste.
+- Eigene Kacheln für die Kachel-Visualisierung: Topologie der Site, Switch- und Gateway-Frontpanel, Access Point und Client-Liste.
 
 ## Vorbemerkungen
 
@@ -113,7 +113,7 @@ Wie [Omada Switch](Omada%20Switch/), für Switches der Omada Agile Series (ES).
 
 ### [Omada Gateway](Omada%20Gateway/)
 
-Instanz für ein Omada Gateway mit Zustand, Temperatur, öffentlicher IP und dem Zustand und der Auslastung der WAN-Ports, Ortung und Neustart.
+Instanz für ein Omada Gateway mit Zustand, Temperatur, öffentlicher IP und dem Zustand und der Auslastung der WAN-Ports, Ortung und Neustart. Kachel mit Frontpanel und WAN-Verbindungen.
 
 ### [Omada Clients](Omada%20Clients/)
 
@@ -140,6 +140,11 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 | Omada Clients             | Gerät        | {22C955CC-6574-4837-9689-875E2DC0DB8E} |
 
 ### 2. Changelog
+
+Version 0.96:
+
+- Omada Gateway: Eigene Kachel mit Frontpanel aller Ports (WAN/LAN, Bauform, Link, Geschwindigkeit, angeschlossenes Omada-Gerät, PoE), den WAN-Verbindungen mit Raten und Auslastung und den belegten LAN-Ports.
+- Omada Gateway: Neue Option `Verbindung je LAN-Port als Variablen` (Variablen `Port n Verbindung`, Standard aus).
 
 Version 0.95:
 

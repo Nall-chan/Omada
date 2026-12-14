@@ -90,7 +90,28 @@
             "Temperature": "Temperatur",
             "Health": "Gesundheit",
             "WAN %d download load": "WAN %d Auslastung Download",
-            "WAN %d upload load": "WAN %d Auslastung Upload"
+            "WAN %d upload load": "WAN %d Auslastung Upload",
+            "Link per LAN port as variables": "Verbindung je LAN-Port als Variablen",
+            "Unticking the option deletes its variables including their archive data. The tile shows all ports without variables.": "Abwählen löscht die Variablen samt Archivdaten. Die Kachel zeigt alle Ports auch ohne Variablen.",
+            "WAN": "WAN",
+            "LAN": "LAN",
+            "USB": "USB",
+            "Port %d": "Port %d",
+            "Type": "Typ",
+            "Port active": "Port aktiv",
+            "Port inactive": "Port deaktiviert",
+            "Link": "Link",
+            "No link": "Kein Link",
+            "Speed": "Geschwindigkeit",
+            "half duplex": "Halbduplex",
+            "Device": "Gerät",
+            "Description": "Beschreibung",
+            "Internet": "Internet",
+            "PoE on": "PoE an",
+            "Reboot the gateway? The internet connection is interrupted.": "Gateway neu starten? Die Internetverbindung wird unterbrochen.",
+            "No port data yet": "Noch keine Portdaten",
+            "WAN online": "WAN online",
+            "Ports up": "Ports aktiv"
         }
     }
 }

@@ -396,6 +396,35 @@ namespace Omada
         }
 
         /**
+         * Löscht die Port-Variablen abgewählter Optionen (Hinweis im Formular).
+         *
+         * @param array $Options Eigenschaft => Vorlagen der Variablen (z. B. Property::PortOptions)
+         */
+        protected function RemoveDisabledPortVariables(array $Options): void
+        {
+            $Patterns = [];
+            foreach ($Options as $Option => $Templates) {
+                if (!$this->ReadPropertyBoolean($Option)) {
+                    foreach ($Templates as $Template) {
+                        $Patterns[] = '/^' . str_replace('%d', '\d+', $Template) . '$/';
+                    }
+                }
+            }
+            if (count($Patterns) === 0) {
+                return;
+            }
+            foreach (IPS_GetChildrenIDs($this->InstanceID) as $ChildId) {
+                $Ident = IPS_GetObject($ChildId)['ObjectIdent'];
+                foreach ($Patterns as $Pattern) {
+                    if (($Ident !== '') && preg_match($Pattern, $Ident)) {
+                        $this->UnregisterVariable($Ident);
+                        break;
+                    }
+                }
+            }
+        }
+
+        /**
          * Wert einer eigenen Variable, null wenn sie (noch) nicht existiert.
          */
         protected function OwnValue(string $Ident): mixed
@@ -566,7 +595,7 @@ namespace Omada
             $this->PortState = [];
             //Never delete this line!
             parent::ApplyChanges();
-            $this->RemoveDisabledPortVariables();
+            $this->RemoveDisabledPortVariables(Property::PortOptions);
             $this->RegisterTile();
         }
 
@@ -841,9 +870,6 @@ namespace Omada
         }
 
         /**
-         * Liest die Port-Konfiguration (PoE an/aus, Profile, Namen) des Switches.
-         */
-        /**
          * Zustand der Port-Optionen: Eigenschaft => gewählt.
          */
         private function PortOptionStates(): array
@@ -853,30 +879,6 @@ namespace Omada
                 $States[$Option] = $this->ReadPropertyBoolean($Option);
             }
             return $States;
-        }
-
-        /**
-         * Löscht die Port-Variablen abgewählter Optionen (Hinweis im Formular).
-         */
-        private function RemoveDisabledPortVariables(): void
-        {
-            $Patterns = [];
-            foreach (Property::PortOptions as $Option => $Templates) {
-                if (!$this->ReadPropertyBoolean($Option)) {
-                    foreach ($Templates as $Template) {
-                        $Patterns[] = '/^' . str_replace('%d', '\d+', $Template) . '$/';
-                    }
-                }
-            }
-            foreach (IPS_GetChildrenIDs($this->InstanceID) as $ChildId) {
-                $Ident = IPS_GetObject($ChildId)['ObjectIdent'];
-                foreach ($Patterns as $Pattern) {
-                    if (($Ident !== '') && preg_match($Pattern, $Ident)) {
-                        $this->UnregisterVariable($Ident);
-                        break;
-                    }
-                }
-            }
         }
 
         /**
@@ -891,6 +893,9 @@ namespace Omada
             return ($Value === null) ? null : ['ident' => $Ident, 'value' => $Value, 'action' => true];
         }
 
+        /**
+         * Liest die Port-Konfiguration (PoE an/aus, Profile, Namen) des Switches.
+         */
         private function LoadPortConfig(): bool
         {
             $Result = $this->RequestToIO(HTTP::GET, $this->SitePath() . sprintf($this->InfoPath(), $this->Mac()));

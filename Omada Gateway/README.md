@@ -12,7 +12,7 @@
 Instanz für ein Omada Gateway (Router), das von einem TP-Link Omada SDN Controller verwaltet wird.
 
 > [!WARNING]
-> Das Modul ist nach der Open-API-Dokumentation des Controllers (Version 6.4) umgesetzt. Die Werte sind an den Testdaten eines Gateways (ER8411) geprüft, die Instanz selbst lief noch nicht an einem echten Gateway. Rückmeldungen sind willkommen: Mit dem Knopf `Testdaten sammeln` lassen sich die anonymisierten Rohdaten des Gateways als Datei herunterladen und im Symcon-Forum anhängen. Sie sind die Grundlage für weitere Werte und eine eigene Kachel.
+> Das Modul ist nach der Open-API-Dokumentation des Controllers (Version 6.4) umgesetzt. Die Werte sind an den Testdaten eines Gateways (ER8411) geprüft, die Instanz selbst lief noch nicht an einem echten Gateway. Rückmeldungen sind willkommen: Mit dem Knopf `Testdaten sammeln` lassen sich die anonymisierten Rohdaten des Gateways als Datei herunterladen und im Symcon-Forum anhängen. Sie sind die Grundlage für weitere Werte.
 
 ## Inhaltsverzeichnis <!-- omit in toc -->
 
@@ -38,9 +38,11 @@ Instanz für ein Omada Gateway (Router), das von einem TP-Link Omada SDN Control
 
 - Zustand des Gateways (Verbindungszustand inkl. Neustart, Firmware-Update und Einrichtung), CPU- und Speicherauslastung, Temperatur, Health-Wert, Startzeitpunkt, Firmwareversion, IP-Adresse und öffentliche IP-Adresse.
 - Je WAN-Port: Verbindung, Internetzugang, IP-Adresse, Download- und Upload-Rate, Auslastung von Download und Upload, Latenz, Paketverlust und Anbieter.
+- Je Port: Art (WAN, LAN, USB-Modem), Bauform (Kupfer, SFP, SFP+), Link, Geschwindigkeit, angeschlossenes Omada-Gerät, gesperrt laut Konfiguration und PoE (nur wenn der Controller es meldet). Optional die Verbindung je LAN-Port als Variable.
+- Eigene Kachel mit Frontpanel der Ports, den WAN-Verbindungen und den belegten LAN-Ports.
 - Bedienung: Ortung (LED blinkt) und Neustart.
 
-Die Werte aus der Geräteliste kommen aus dem zentralen Abfragezyklus der [Omada IO](../Omada%20IO/). Nach jeder Abfrage liest die Instanz zusätzlich den Zustand der WAN-Ports (`gateways/{MAC}/wan-status`), die Temperatur und die Auslastung der WAN-Ports. Der Health-Wert wird alle 5 Minuten abgefragt.
+Die Werte aus der Geräteliste kommen aus dem zentralen Abfragezyklus der [Omada IO](../Omada%20IO/). Nach jeder Abfrage liest die Instanz zusätzlich den Zustand der WAN-Ports (`gateways/{MAC}/wan-status`), die Temperatur, die Auslastung der WAN-Ports und die Port-Details (`gateways/{MAC}/port-details`). Der Health-Wert und die Portliste (Art WAN/LAN) werden alle 5 Minuten abgefragt.
 
 ## 2. Voraussetzungen
 
@@ -69,8 +71,12 @@ Eine manuell angelegte Instanz muss mit der Omada IO verbunden werden. Site-ID u
 | ---------------------- | -------- | ------ | ------------ | ------------------------------------------------------------------------------------- |
 | Site-ID                | `SiteId` | string | (leer)       | ID der Site im Omada Controller, zu der das Gateway gehört (interne ID, nicht der Name). |
 | MAC-Adresse des Geräts | `MAC`    | string | (leer)       | MAC-Adresse des Gateways, z. B. `AA-BB-CC-DD-EE-FF` oder `AA:BB:CC:DD:EE:FF`.            |
+| Verbindung je LAN-Port als Variablen | `PortLink` | boolean | `false` | Legt je LAN-Port die Variable `Port n Verbindung` an. Die Kachel zeigt alle Ports auch ohne diese Variablen. |
 
-Fehlt eine der beiden Angaben, bleibt die Instanz inaktiv (Status 104) und empfängt keine Daten.
+Fehlt Site-ID oder MAC-Adresse, bleibt die Instanz inaktiv (Status 104) und empfängt keine Daten.
+
+> [!WARNING]
+> Abwählen von `Verbindung je LAN-Port als Variablen` löscht die Variablen `Port n Verbindung` samt ihren Archivdaten.
 
 Beispiel:
 
@@ -130,7 +136,12 @@ Die Statusvariablen werden automatisch angelegt, sobald der Controller den jewei
 | WAN n Paketverlust     | `WanNLoss`     | float   | in %                                                                         |
 | WAN n Anbieter         | `WanNProvider` | string  | Name des Anbieters laut Controller                                           |
 
-`n` ist die Portnummer des Gateways. Berücksichtigt werden alle WAN-Ports (auch SFP-WAN und USB-Modem) sowie WAN/LAN-Ports, die als WAN eingestellt sind. Ein Port ohne Adresse hat eine leere IP-Adresse.
+| Port n Verbindung      | `PortNLink`    | boolean | Link des LAN-Ports (Verbunden/Getrennt), nur mit der Option `Verbindung je LAN-Port als Variablen` |
+
+`n` ist die Portnummer des Gateways. Berücksichtigt werden alle WAN-Ports (auch SFP-WAN und USB-Modem) sowie WAN/LAN-Ports, die als WAN eingestellt sind. Ein Port ohne Adresse hat eine leere IP-Adresse. `Port n Verbindung` gibt es nur für LAN-Ports und für WAN/LAN-Ports, die als LAN eingestellt sind.
+
+> [!NOTE]
+> Für LAN-Ports liefert der Controller keinen Link-Zustand. Ein Port mit angeschlossenem Omada-Gerät (z. B. Switch) gilt als verbunden. Ohne Omada-Gerät gilt ein Port als getrennt, wenn er 10 Mbit/s Halbduplex meldet und noch keine Daten übertragen hat; so melden sich freie Ports. Ein echtes 10-Mbit/s-Gerät ohne Datenverkehr erscheint deshalb als getrennt.
 
 > [!NOTE]
 > Die WAN-Raten sind an einem ER8411 geprüft: Sie stimmen mit der Auslastung überein, die der Controller selbst anzeigt.
@@ -140,7 +151,21 @@ Die Statusvariablen werden automatisch angelegt, sobald der Controller den jewei
 
 ### Kachel Visualisierung
 
-Das Modul hat keine eigene Kachel. Die Kachel-Visualisierung zeigt die Instanz als Liste ihrer Statusvariablen.
+Das Modul bringt eine eigene Kachel mit. Sie passt sich der Größe an:
+
+- **1 × 1:** Anzahl der WAN-Ports mit Internetzugang.
+- **3 × 2:** Kopfzeile mit Verbindungszustand, WAN online und aktiven Ports, darunter die WAN-Verbindungen (Download und Upload in Mbit/s) und die belegten LAN-Ports.
+- **7 × 4 und maximiert:** zusätzlich Temperatur, CPU, Speicher und Gesundheit in der Kopfzeile und ein Frontpanel aller Ports. WAN-Ports sind blau gekennzeichnet, LAN-Ports nach Bauform (`LAN`, `SFP`, `SFP+`). Ein grüner Port hat Link; unter der Nummer stehen das angeschlossene Omada-Gerät bzw. die Beschreibung des WAN-Ports und die Geschwindigkeit, bei WAN-Ports mit Link der Internetzugang (grüne bzw. rote Weltkugel). Darunter die WAN-Verbindungen mit Raten und Auslastung sowie die belegten LAN-Ports. Neustart und Firmware-Update (wenn verfügbar) stehen nach einer Sicherheitsabfrage in der Überschrift der WAN-Gruppe.
+
+Ein Klick auf einen Port oder eine Zeile zeigt die Details des Ports. Ports lassen sich über die Kachel nicht schalten.
+
+![Kachel 7 × 4](imgs/tile_instance_7x4.png)
+
+![Kachel 3 × 2](imgs/tile_instance_3x2.png)
+
+![Kachel 1 × 1](imgs/tile_instance_1x1.png)
+
+Die Bilder zeigen die Testdaten eines ER8411 (Adressen ersetzt).
 
 ### WebFront Visualisierung
 
@@ -216,6 +241,7 @@ Zusätzlich bringt die Library eigene Aktionen für Ereignisse, Ablaufpläne und
 - `Gerät neu starten`
 - `Gerät orten` (an/aus)
 - `Firmware-Update starten`
+
 ## 9. Anhang
 
 ### 1. Changelog

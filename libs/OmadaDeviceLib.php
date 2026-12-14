@@ -100,6 +100,12 @@ namespace Omada\Device
         /** ISP-Last aller Gateways der Site (api-version v2, relativ zu sites/{siteId}/). */
         public const GatewayIspLoad = 'dashboard/gateway/isp/load';
 
+        /** Gateway: Portliste mit Typ und Modus WAN/LAN (relativ zu sites/{siteId}/, %s = MAC). */
+        public const GatewayPorts = 'gateways/%s/ports';
+
+        /** Gateway: Geschwindigkeit, Duplex und Zähler je Port sowie angeschlossene Omada-Geräte (downlinkList). */
+        public const GatewayPortDetails = 'gateways/%s/port-details';
+
         /** Timer des Gateways für den WAN-Status nach jedem Polling. */
         public const WanTimer = 'WanStatus';
 
@@ -1043,6 +1049,108 @@ namespace Omada\Device
         }
 
         /**
+         * Ports des Gateways für Kachel und Link-Variablen (Doku Open API 6.4, Testdaten ER8411 2026-12-13).
+         * - Art aus GET gateways/{mac}/ports: mode 0 WAN, mode 1 LAN; type 2 = reiner LAN-Port; type 4 bzw. mode -1 = USB-Modem (nicht dokumentiert).
+         * - Link: WAN-Ports aus wan-status (status 1). LAN-Ports haben kein Link-Feld: Ein Port mit Omada-Gerät (downlinkList) ist verbunden;
+         *   ohne Gerät gilt speed 1 (10 Mbit/s) + duplex 1 (halb) + rx/tx 0 als „kein Link“ (Annahme: so melden sich alle freien Ports).
+         * - Geschwindigkeit aus port-details (1 = 10 Mbit/s … 5 = 10 Gbit/s), nur bei Link.
+         * - Port aktiviert und PoE aus portConfigs von GET gateways/{mac} (Konfiguration, nicht im Schema der Doku); PoE zusätzlich aus wan-status (poe 1).
+         * - WAN-Ports zusätzlich Internet, IP, Beschreibung, Raten (KiB/s → Mbit/s) und Auslastung (ISP-Last).
+         *
+         * @param array $Ports    Ergebnis von gateways/{mac}/ports (Liste)
+         * @param array $Details  Ergebnis von gateways/{mac}/port-details (portDetails, downlinkList)
+         * @param array $Info     Ergebnis von gateways/{mac} (portConfigs)
+         * @param array $Wan      Ergebnis von gateways/{mac}/wan-status (Liste)
+         * @param array $IspLoad  Ergebnis von dashboard/gateway/isp/load
+         * @param string $Mac     MAC des Gateways (AA-BB-CC-DD-EE-FF) für die ISP-Last
+         *
+         * @return array Liste je Port: port, name, kind (wan|lan|usb), phys, link, speed (Mbit/s), duplex, enable, poe, device,
+         *               bei WAN zusätzlich internet, ip, desc, rx, tx, loadDown, loadUp
+         */
+        public static function GatewayPortList(array $Ports, array $Details, array $Info, array $Wan, array $IspLoad, string $Mac): array
+        {
+            $Speeds = [1 => 10, 2 => 100, 3 => 1000, 4 => 2500, 5 => 10000, 6 => 5000];
+            $Detail = self::ByPort($Details['portDetails'] ?? []);
+            $Config = self::ByPort($Info['portConfigs'] ?? []);
+            $WanPorts = self::ByPort($Wan);
+            $Devices = [];
+            foreach ($Details['downlinkList'] ?? [] as $Downlink) {
+                if (is_array($Downlink) && is_numeric($Downlink['port'] ?? null) && (trim((string) ($Downlink['deviceName'] ?? '')) !== '')) {
+                    $Devices[(int) $Downlink['port']] = trim((string) $Downlink['deviceName']);
+                }
+            }
+            $Load = [];
+            foreach ($IspLoad['data'] ?? [] as $Gateway) {
+                if (is_array($Gateway) && (strtoupper((string) ($Gateway['mac'] ?? '')) === $Mac)) {
+                    $Load = self::ByPort($Gateway['ispInfo']['ispArr'] ?? []);
+                }
+            }
+            $List = [];
+            foreach ($Ports as $Port) {
+                if (!is_array($Port) || !is_numeric($Port['port'] ?? null)) {
+                    continue;
+                }
+                $Number = (int) $Port['port'];
+                $Type = (int) ($Port['type'] ?? 0);
+                $Mode = (int) ($Port['mode'] ?? 0);
+                $Kind = (($Type === 4) || ($Mode === -1)) ? 'usb' : ((($Type === 2) || ($Mode === 1)) ? 'lan' : 'wan');
+                $D = $Detail[$Number] ?? [];
+                $W = $WanPorts[$Number] ?? null;
+                if ($Kind === 'usb') {
+                    $Link = false;
+                } elseif ($W !== null) {
+                    $Link = ((int) ($W['status'] ?? 0)) === 1;
+                } elseif (isset($Devices[$Number])) {
+                    $Link = true;
+                } else {
+                    $Link = !(((int) ($D['speed'] ?? 1) === 1) && ((int) ($D['duplex'] ?? 1) === 1) && ((int) ($D['rx'] ?? 0) === 0) && ((int) ($D['tx'] ?? 0) === 0));
+                }
+                $Entry = [
+                    'port'   => $Number,
+                    'name'   => (string) ($Port['name'] ?? ''),
+                    'kind'   => $Kind,
+                    'phys'   => (int) ($Port['physicalType'] ?? 0),
+                    'link'   => $Link,
+                    'speed'  => $Link ? ($Speeds[(int) ($D['speed'] ?? 0)] ?? null) : null,
+                    'duplex' => is_numeric($D['duplex'] ?? null) ? (int) $D['duplex'] : null,
+                    'enable' => is_numeric($Config[$Number]['status'] ?? null) ? ((int) $Config[$Number]['status'] === 1) : null,
+                    'poe'    => (((int) ($W['poe'] ?? 0)) === 1) || (((int) ($Config[$Number]['poeMode'] ?? 0)) === 1),
+                    'device' => $Devices[$Number] ?? null
+                ];
+                if (($Kind === 'wan') && ($W !== null)) {
+                    $Ip = $W['ip'] ?? ($W['wanPortIpv4Config']['ip'] ?? '');
+                    $Entry += [
+                        'internet' => ((int) ($W['internetState'] ?? 0)) === 1,
+                        'ip'       => (is_string($Ip) && ($Ip !== '0.0.0.0')) ? $Ip : '',
+                        'desc'     => trim((string) ($W['portDesc'] ?? '')),
+                        'rx'       => is_numeric($W['rxRate'] ?? null) ? round($W['rxRate'] * self::KiloBytesToMbit, 2) : null,
+                        'tx'       => is_numeric($W['txRate'] ?? null) ? round($W['txRate'] * self::KiloBytesToMbit, 2) : null,
+                        'loadDown' => is_numeric($Load[$Number]['downloadPercent'] ?? null) ? (float) $Load[$Number]['downloadPercent'] : null,
+                        'loadUp'   => is_numeric($Load[$Number]['uploadPercent'] ?? null) ? (float) $Load[$Number]['uploadPercent'] : null
+                    ];
+                }
+                $List[] = $Entry;
+            }
+            return $List;
+        }
+
+        /**
+         * Link-Variablen der LAN-Ports des Gateways (WAN-Ports haben „WAN x Verbindung“).
+         *
+         * @param array $List Ergebnis von GatewayPortList
+         */
+        public static function GatewayPortValues(array $List): array
+        {
+            $Values = [];
+            foreach ($List as $Port) {
+                if (($Port['kind'] ?? '') === 'lan') {
+                    self::Add($Values, Variables::PortLink, (int) $Port['port'], (bool) $Port['link'], 'bool');
+                }
+            }
+            return $Values;
+        }
+
+        /**
          * Anzeigename eines Funkbands (für Variablennamen).
          */
         public static function BandName(string $Band): string
@@ -1053,6 +1161,20 @@ namespace Omada\Device
                 }
             }
             return $Band;
+        }
+
+        /**
+         * Einträge einer Liste nach dem Feld port (Einträge ohne Portnummer entfallen).
+         */
+        private static function ByPort(mixed $List): array
+        {
+            $Result = [];
+            foreach (is_array($List) ? $List : [] as $Entry) {
+                if (is_array($Entry) && is_numeric($Entry['port'] ?? null)) {
+                    $Result[(int) $Entry['port']] = $Entry;
+                }
+            }
+            return $Result;
         }
 
         /**

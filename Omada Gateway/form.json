@@ -17,6 +17,15 @@
                     "validate": "^([0-9A-Fa-f]{2}[-:]){5}[0-9A-Fa-f]{2}$"
                 }
             ]
+        },
+        {
+            "name": "PortLink",
+            "type": "CheckBox",
+            "caption": "Link per LAN port as variables"
+        },
+        {
+            "type": "Label",
+            "caption": "Unticking the option deletes its variables including their archive data. The tile shows all ports without variables."
         }
     ],
     "actions": [
