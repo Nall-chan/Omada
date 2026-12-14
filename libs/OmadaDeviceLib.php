@@ -56,6 +56,9 @@ namespace Omada\Device
             self::PortPoeSwitch => ['Port%dPoeEnable']
         ];
         public const ProtectedPorts = 'ProtectedPorts';
+
+        /** Gateway: Schalter „Internetverbindung“ je WAN-Port als Variablen. */
+        public const PortInternetSwitch = 'PortInternetSwitch';
     }
 
     /**
@@ -105,6 +108,15 @@ namespace Omada\Device
 
         /** Gateway: Geschwindigkeit, Duplex und Zähler je Port sowie angeschlossene Omada-Geräte (downlinkList). */
         public const GatewayPortDetails = 'gateways/%s/port-details';
+
+        /** Gateway: Port-Konfiguration ändern (PATCH, Teilwerte status 0/1 bzw. poeMode 0/1; %s = MAC, %d = Port). */
+        public const GatewayPortConfig = 'gateways/%s/ports/%d/config';
+
+        /** Gateway: PoE eines Ports neu starten (POST ohne Body). */
+        public const GatewayPoeRestart = 'gateways/%s/ports/%d/restart';
+
+        /** Gateway: Internetverbindung eines WAN-Ports herstellen/trennen (POST {portId, operation 1 = verbinden, 0 = trennen}). */
+        public const GatewayInternetState = 'gateways/%s/internet-state';
 
         /** Timer des Gateways für den WAN-Status nach jedem Polling. */
         public const WanTimer = 'WanStatus';
@@ -194,6 +206,7 @@ namespace Omada\Device
         public const PortTx = 'Port%dTx';
         public const PortPoeEnable = 'Port%dPoeEnable';
         public const PortEnable = 'Port%dEnable';
+        public const PortInternet = 'Port%dInternet';
         public const PublicIP = 'PublicIP';
         public const FirmwareLatest = 'FirmwareLatest';
         public const FirmwareUpdate = 'FirmwareUpdate';
@@ -372,6 +385,14 @@ namespace Omada\Device
                 Definition::Position     => 105,
                 Definition::Action       => true,
                 Definition::Presentation => ['PRESENTATION' => Presentation::Switch, 'ICON_TRUE' => 'network-wired', 'ICON_FALSE' => 'network-wired', 'USE_ICON_FALSE' => false]
+            ],
+            // Gateway: Internetverbindung eines WAN-Ports (Wert internetState aus wan-status, Schalten über internet-state)
+            self::PortInternet => [
+                Definition::Type         => VARIABLETYPE_BOOLEAN,
+                Definition::Name         => 'Port %d internet connection',
+                Definition::Position     => 106,
+                Definition::Action       => true,
+                Definition::Presentation => ['PRESENTATION' => Presentation::Switch, 'ICON_TRUE' => 'globe', 'ICON_FALSE' => 'globe', 'USE_ICON_FALSE' => false]
             ],
             self::FirmwareLatest => [
                 Definition::Type         => VARIABLETYPE_STRING,
@@ -1106,16 +1127,18 @@ namespace Omada\Device
                     $Link = !(((int) ($D['speed'] ?? 1) === 1) && ((int) ($D['duplex'] ?? 1) === 1) && ((int) ($D['rx'] ?? 0) === 0) && ((int) ($D['tx'] ?? 0) === 0));
                 }
                 $Entry = [
-                    'port'   => $Number,
-                    'name'   => (string) ($Port['name'] ?? ''),
-                    'kind'   => $Kind,
-                    'phys'   => (int) ($Port['physicalType'] ?? 0),
-                    'link'   => $Link,
-                    'speed'  => $Link ? ($Speeds[(int) ($D['speed'] ?? 0)] ?? null) : null,
-                    'duplex' => is_numeric($D['duplex'] ?? null) ? (int) $D['duplex'] : null,
-                    'enable' => is_numeric($Config[$Number]['status'] ?? null) ? ((int) $Config[$Number]['status'] === 1) : null,
-                    'poe'    => (((int) ($W['poe'] ?? 0)) === 1) || (((int) ($Config[$Number]['poeMode'] ?? 0)) === 1),
-                    'device' => $Devices[$Number] ?? null
+                    'port'    => $Number,
+                    'name'    => (string) ($Port['name'] ?? ''),
+                    'kind'    => $Kind,
+                    'phys'    => (int) ($Port['physicalType'] ?? 0),
+                    'link'    => $Link,
+                    'speed'   => $Link ? ($Speeds[(int) ($D['speed'] ?? 0)] ?? null) : null,
+                    'duplex'  => is_numeric($D['duplex'] ?? null) ? (int) $D['duplex'] : null,
+                    'enable'  => ($Kind !== 'usb') && is_numeric($Config[$Number]['status'] ?? null) ? ((int) $Config[$Number]['status'] === 1) : null,
+                    'poe'     => (((int) ($W['poe'] ?? 0)) === 1) || (((int) ($Config[$Number]['poeMode'] ?? 0)) === 1),
+                    // PoE schaltbar nur mit poeMode in der Konfiguration (ER8411 ohne PoE meldet keins, wan-status aber poe false)
+                    'poePort' => is_numeric($Config[$Number]['poeMode'] ?? null),
+                    'device'  => $Devices[$Number] ?? null
                 ];
                 if (($Kind === 'wan') && ($W !== null)) {
                     $Ip = $W['ip'] ?? ($W['wanPortIpv4Config']['ip'] ?? '');
@@ -1135,16 +1158,30 @@ namespace Omada\Device
         }
 
         /**
-         * Link-Variablen der LAN-Ports des Gateways (WAN-Ports haben „WAN x Verbindung“).
+         * Port-Variablen des Gateways für die gewählten Optionen:
+         * Link nur für LAN-Ports (WAN-Ports haben „WAN x Verbindung“), „Port aktiv“ für Ports mit status in der Konfiguration,
+         * „PoE“ für Ports mit poeMode, „Internetverbindung“ für WAN-Ports aus wan-status.
          *
-         * @param array $List Ergebnis von GatewayPortList
+         * @param array $List    Ergebnis von GatewayPortList
+         * @param array $Enabled Eigenschaft => bool (Property::PortLink, PortSwitch, PortPoeSwitch, PortInternetSwitch)
          */
-        public static function GatewayPortValues(array $List): array
+        public static function GatewayPortValues(array $List, array $Enabled): array
         {
             $Values = [];
             foreach ($List as $Port) {
-                if (($Port['kind'] ?? '') === 'lan') {
-                    self::Add($Values, Variables::PortLink, (int) $Port['port'], (bool) $Port['link'], 'bool');
+                $Number = (int) $Port['port'];
+                $Kind = $Port['kind'] ?? '';
+                if (($Enabled[Property::PortLink] ?? false) && ($Kind === 'lan')) {
+                    self::Add($Values, Variables::PortLink, $Number, (bool) $Port['link'], 'bool');
+                }
+                if (($Enabled[Property::PortSwitch] ?? false) && is_bool($Port['enable'] ?? null)) {
+                    self::Add($Values, Variables::PortEnable, $Number, $Port['enable'], 'bool');
+                }
+                if (($Enabled[Property::PortPoeSwitch] ?? false) && ($Port['poePort'] ?? false)) {
+                    self::Add($Values, Variables::PortPoeEnable, $Number, (bool) $Port['poe'], 'bool');
+                }
+                if (($Enabled[Property::PortInternetSwitch] ?? false) && ($Kind === 'wan') && is_bool($Port['internet'] ?? null)) {
+                    self::Add($Values, Variables::PortInternet, $Number, $Port['internet'], 'bool');
                 }
             }
             return $Values;

@@ -174,7 +174,7 @@ Die Kachel passt ihren Inhalt an die Größe an:
 
 Das Alarm-Kennzeichen in der Kopfzeile zeigt die Anzahl der ungelösten Alarme in Rot. Gibt es keine ungelösten Alarme, zeigt es grau die Anzahl der Alarme der letzten 24 Stunden; ohne Alarme entfällt es. Ein Klick auf das Kennzeichen oder auf die Zeile mit dem letzten Alarm öffnet das Alarmfenster mit den ungelösten Alarmen und getrennt davon den gelösten Alarmen der letzten 24 Stunden (je bis zu 20 Einträge).
 
-Die SSID-Schalter (ab Größenstufe Breit) schalten das jeweilige WLAN nach einer Sicherheitsabfrage ein oder aus. Ist die Aktion der Variable deaktiviert, ist auch der Schalter in der Kachel gesperrt.
+Die SSID-Schalter (ab Größenstufe Breit) schalten das jeweilige WLAN nach einer Sicherheitsabfrage ein oder aus. Die Kachel führt die Aktion der Variable aus, also auch eine eigene Aktion, die dort hinterlegt ist. Ist die Aktion der Variable deaktiviert, ist auch der Schalter in der Kachel gesperrt.
 
 Die Kopfzeile zeigt zusätzlich die Netzwerk-Gesundheit als farbiges Kennzeichen; ein Klick darauf öffnet ein Fenster mit allen Gesundheitsfaktoren.
 

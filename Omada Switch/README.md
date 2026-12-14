@@ -111,7 +111,7 @@ IPS_ApplyChanges(12345);
 | Firmware-Update starten | Startet nach einer Sicherheitsabfrage das Online-Update auf die neueste Firmware (`OMADA_StartFirmwareUpdate($id)`). |
 
 > [!WARNING]
-> Die Portvariablen werden nur für die gewählten Optionen angelegt (ein 24-Port-Switch erzeugt sonst bis zu 144 Variablen). Das Abwählen einer Option löscht ihre Variablen samt Archivdaten. Die Kachel zeigt alle Portwerte und Schalter auch ohne Variablen.
+> Die Portvariablen werden nur für die gewählten Optionen angelegt (ein 24-Port-Switch erzeugt sonst bis zu 144 Variablen). Das Abwählen einer Option löscht ihre Variablen samt Archivdaten. Die Kachel zeigt alle Portwerte auch ohne Variablen; die Schalter für Port und PoE gibt es in der Kachel nur mit den Variablen.
 
 ## 5. Statusvariablen
 
@@ -159,7 +159,7 @@ Die Instanz bringt eine eigene Kachel mit (ab Symcon 9.1 auch maximiert als Voll
 - **Kompakt:** Kopfzeile mit Verbindungszustand, verbundenen Ports und PoE-Leistung sowie die Frontansicht des Switches. Jeder Port zeigt Link (grün), Portname und PoE-Leistung, ausgeschaltetes PoE und deaktivierte Ports sind gekennzeichnet.
 - **Groß:** Zusätzlich CPU, Speicher und Clients in der Kopfzeile, die Auswahl der LED-Einstellung (Aus/An/Site-Einstellung), die Schaltfläche zum Neustart (mit Sicherheitsabfrage) und eine Portliste mit Name, Zustand, PoE-Leistung und, wenn `PortTraffic` aktiv ist, Empfangs- und Senderate.
 
-Ein Klick auf einen Port (in der Frontansicht oder in der Portliste) öffnet das Port-Fenster mit Link, Portzustand und PoE. Dort gibt es getrennte Schaltflächen „Port deaktivieren“/„Port aktivieren“ und „PoE ausschalten“/„PoE einschalten“, jeweils mit Sicherheitsabfrage. An geschützten Ports ist „Port deaktivieren“ gesperrt und mit einem Schloss-Hinweis versehen.
+Ein Klick auf einen Port (in der Frontansicht oder in der Portliste) öffnet das Port-Fenster mit Link, Portzustand und PoE. Dort gibt es getrennte Schaltflächen „Port deaktivieren“/„Port aktivieren“ und „PoE ausschalten“/„PoE einschalten“, jeweils mit Sicherheitsabfrage, sowie „PoE neu starten“. Die Schalter für Port und PoE erscheinen nur, wenn die Variablen angelegt sind (Optionen `PortSwitch`, `PortPoeSwitch`). Die Kachel führt die Aktion der Variable aus, also auch eine eigene Aktion, die dort hinterlegt ist; ist die Aktion abgeschaltet, ist der Schalter gesperrt. An geschützten Ports ist „Port deaktivieren“ gesperrt und mit einem Schloss-Hinweis versehen.
 
 Die Portnamen stammen aus der Konfiguration des Controllers. Ports ohne eigenen Namen erscheinen als „Port n“.
 
@@ -292,7 +292,7 @@ Zusätzlich bringt die Library eigene Aktionen für Ereignisse, Ablaufpläne und
 - `Gerät orten` (an/aus)
 - `Firmware-Update starten`
 - `LED einstellen`
-- `Switch-Port aktivieren oder deaktivieren` (Port, an/aus)
+- `Port aktivieren oder deaktivieren` (Port, an/aus)
 - `PoE eines Ports schalten` (Port, an/aus)
 - `PoE eines Ports neu starten` (Port)
 ## 9. Anhang

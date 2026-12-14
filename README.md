@@ -53,7 +53,7 @@ Anbindung eines TP-Link Omada Software Defined Networking (SDN) Controllers an S
 - Testdaten: anonymisierte Rohdaten je Gerät als Datei, z. B. für Fehlermeldungen im Forum.
 - Access Points: Zustand, Health-Wert, Auslastung, Clients und Datenraten je Band, LED, Ortung, Neustart.
 - Switches: Zustand, Health-Wert, Link und PoE je Port, Ports und PoE schalten, LED, Ortung, Neustart.
-- Gateways: Zustand, Temperatur, Health-Wert, öffentliche IP, je WAN-Port Verbindung, Internetzugang, Raten, Auslastung, Latenz und Paketverlust, je Port Art, Link, Geschwindigkeit und angeschlossenes Omada-Gerät.
+- Gateways: Zustand, Temperatur, Health-Wert, öffentliche IP, je WAN-Port Verbindung, Internetzugang, Raten, Auslastung, Latenz und Paketverlust, je Port Art, Link, Geschwindigkeit und angeschlossenes Omada-Gerät, Ports, PoE und Internetverbindung schalten.
 - Clients: Anzahl der Clients, Anwesenheit ausgewählter Clients, Clients sperren, entsperren und neu verbinden.
 - Eigene Kacheln für die Kachel-Visualisierung: Topologie der Site, Switch- und Gateway-Frontpanel, Access Point und Client-Liste.
 
@@ -113,7 +113,7 @@ Wie [Omada Switch](Omada%20Switch/), für Switches der Omada Agile Series (ES).
 
 ### [Omada Gateway](Omada%20Gateway/)
 
-Instanz für ein Omada Gateway mit Zustand, Temperatur, öffentlicher IP und dem Zustand und der Auslastung der WAN-Ports, Ortung und Neustart. Kachel mit Frontpanel und WAN-Verbindungen.
+Instanz für ein Omada Gateway mit Zustand, Temperatur, öffentlicher IP und dem Zustand und der Auslastung der WAN-Ports, Ports, PoE und Internetverbindung schalten, Ortung und Neustart. Kachel mit Frontpanel und WAN-Verbindungen.
 
 ### [Omada Clients](Omada%20Clients/)
 
@@ -140,6 +140,13 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 | Omada Clients             | Gerät        | {22C955CC-6574-4837-9689-875E2DC0DB8E} |
 
 ### 2. Changelog
+
+Version 0.97:
+
+- Omada Gateway: Ports aktivieren und deaktivieren, PoE je Port schalten und neu starten sowie die Internetverbindung je WAN-Port herstellen und trennen, in der Kachel und per Instanzfunktion. Neue Optionen für die Variablen `Port n aktiv`, `Port n PoE` und `Port n Internetverbindung` (Standard aus) und `Geschützte Ports`. Nach der Herstellerdoku umgesetzt, noch nicht an einem Gateway geprüft.
+- Omada Gateway: Die Aktionen `Port aktivieren oder deaktivieren`, `PoE eines Ports schalten` und `PoE eines Ports neu starten` gibt es auch für Gateways. Die Aktion `Switch-Port aktivieren oder deaktivieren` heißt jetzt `Port aktivieren oder deaktivieren`.
+- Omada Switch, Omada Agile Series Switch, Omada AP, Omada Site: Schalter in der Kachel (Port, PoE, LED, Ortung, SSID) führen die Aktion der Statusvariable aus, also auch eine dort hinterlegte eigene Aktion.
+- Omada Switch, Omada Agile Series Switch: Die Schalter für Port und PoE gibt es in der Kachel nur noch mit den Variablen (Optionen `Schalter „Port aktiv“` bzw. `Schalter „PoE“`). Ohne diese Optionen zeigt die Kachel die Ports nur an; „PoE neu starten“ bleibt verfügbar.
 
 Version 0.96:
 

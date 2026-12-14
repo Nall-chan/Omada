@@ -24,8 +24,34 @@
             "caption": "Link per LAN port as variables"
         },
         {
+            "name": "PortSwitch",
+            "type": "CheckBox",
+            "caption": "Switch \"Port active\" per port as variables"
+        },
+        {
+            "name": "PortPoeSwitch",
+            "type": "CheckBox",
+            "caption": "Switch \"PoE\" per port as variables"
+        },
+        {
+            "name": "PortInternetSwitch",
+            "type": "CheckBox",
+            "caption": "Switch \"Internet connection\" per WAN port as variables"
+        },
+        {
             "type": "Label",
-            "caption": "Unticking the option deletes its variables including their archive data. The tile shows all ports without variables."
+            "caption": "Unticking an option deletes its variables including their archive data. The tile shows all ports without variables; switching in the tile requires the switch variables."
+        },
+        {
+            "name": "ProtectedPorts",
+            "type": "ValidationTextBox",
+            "caption": "Protected ports (cannot be disabled, e.g. uplink: 8, 10)",
+            "width": "400px",
+            "validate": "^[0-9 ,;]*$"
+        },
+        {
+            "type": "Label",
+            "caption": "The port to the Omada controller is detected automatically from the topology and is always protected."
         }
     ],
     "actions": [

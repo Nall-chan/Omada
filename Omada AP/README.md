@@ -174,6 +174,8 @@ Die Instanz bringt eine eigene Kachel mit. Ab Symcon 9.1 lässt sie sich zusätz
   - Neustart, mit Sicherheitsabfrage
   - WLAN-Clients des Access Points mit Signalstärke (Balken, Tooltip mit Signal in % und dBm), Funkband, SSID, Kennzeichen „Gast“, Verbindungsrate und Online-Zeit
 
+LED und Ortung führen die Aktion der jeweiligen Variable aus, also auch eine eigene Aktion, die dort hinterlegt ist; ist die Aktion abgeschaltet, sind sie in der Kachel gesperrt.
+
 Ist ein Firmware-Update verfügbar, zeigt die Kachel die Schaltfläche `Firmware aktualisieren` (mit Sicherheitsabfrage).
 
 ### WebFront Visualisierung

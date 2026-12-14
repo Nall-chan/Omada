@@ -1,6 +1,6 @@
 {
     "id": "{961E191C-9F07-2085-1D4E-9320ADF75567}",
-    "caption": "Enable or disable switch port",
+    "caption": "Enable or disable port",
     "form": [
         {
             "type": "NumberSpinner",
@@ -33,7 +33,8 @@
         ],
         "moduleID": [
             "{DCC8CDD7-7DB3-4901-A220-887CD79A33C4}",
-            "{2E8E4A0D-8A60-4D85-8C92-1F34A611BFEC}"
+            "{2E8E4A0D-8A60-4D85-8C92-1F34A611BFEC}",
+            "{E0E191D9-4950-4579-AFA9-2F650830A7A4}"
         ],
         "includeEnvironments": [
             "Default",
@@ -43,7 +44,7 @@
     "format": "Port {PORT}: {ENABLE, select, true {enable} other {disable}}",
     "locale": {
         "de": {
-            "Enable or disable switch port": "Switch-Port aktivieren oder deaktivieren",
+            "Enable or disable port": "Port aktivieren oder deaktivieren",
             "Port active": "Port aktiv",
             "On": "An",
             "Off": "Aus",

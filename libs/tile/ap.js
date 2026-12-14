@@ -38,7 +38,7 @@
     if (d.led) {
       html += '<span class="muted">' + OT.icon('lightbulb') + ' ' + OT.esc(OT.T('LED')) + '</span><span class="seg">' +
         [[0, 'Off'], [1, 'On'], [2, 'Site setting']].map(([v, t]) => '<button class="' + (d.led.value === v ? 'on' : '') + '"' + (d.led.action ? '' : ' disabled') +
-          ' data-act="' + OT.esc(d.led.ident) + '" data-value="' + v + '">' + OT.esc(OT.T(t)) + '</button>').join('') + '</span>';
+          OT.vact(d.led, v) + '>' + OT.esc(OT.T(t)) + '</button>').join('') + '</span>';
     }
     if (d.locate) {
       html += OT.toggle(d.locate, OT.T('Locate'));

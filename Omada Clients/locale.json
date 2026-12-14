@@ -44,7 +44,8 @@
             "%s: connected to": "%s: verbunden mit",
             "%s: signal": "%s: Signal",
             "%s: online since": "%s: online seit",
-            "online": "online"
+            "online": "online",
+            "This value cannot be switched.": "Dieser Wert kann nicht geschaltet werden."
         }
     }
 }

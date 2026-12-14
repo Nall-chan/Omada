@@ -882,7 +882,8 @@ namespace Omada
         }
 
         /**
-         * Schalter für die Kachel: vorhandene Variable (beachtet eine vom Nutzer abgeschaltete Aktion), sonst Wert aus dem Puffer.
+         * Schalter für die Kachel: vorhandene Variable (beachtet eine vom Nutzer abgeschaltete Aktion).
+         * Ohne Variable nur der Zustand aus dem Puffer, ohne Ident und nicht schaltbar.
          */
         private function TileSwitch(string $Ident, ?bool $Value): ?array
         {
@@ -890,7 +891,7 @@ namespace Omada
             if ($Variable !== null) {
                 return $Variable;
             }
-            return ($Value === null) ? null : ['ident' => $Ident, 'value' => $Value, 'action' => true];
+            return ($Value === null) ? null : ['ident' => '', 'value' => $Value, 'action' => false];
         }
 
         /**

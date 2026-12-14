@@ -1,9 +1,10 @@
 /* Omada – Kachel des Gateways: Frontpanel mit WAN/LAN je Port, WAN-Verbindungen mit Raten und Auslastung.
-   Klick auf einen Port öffnet ein Fenster mit den Details (keine Schaltaktionen).
+   Klick auf einen Port öffnet ein Fenster mit den Details und den Aktionen (Internetverbindung, Port, PoE, PoE-Neustart; je mit Sicherheitsabfrage).
    Daten (GetTileData): status, cpu, mem, temp, health (Statusvariablen), firmware: {latest, update} und
    ports: [{port, name, kind ('wan'|'lan'|'usb'), phys (0 Kupfer, 1 SFP, 2 SFP+), link, speed (Mbit/s), duplex (1 halb, 2 voll),
-            enable (Port laut Konfiguration aktiv), poe (true nur wenn gemeldet), device (Omada-Gerät am Port),
-            internet, ip, desc, rx, tx (Mbit/s, nur WAN), loadDown, loadUp (%, nur WAN)}] */
+            enable (Port laut Konfiguration aktiv), poe (true nur wenn gemeldet), poePort (PoE schaltbar), device (Omada-Gerät am Port),
+            internet, ip, desc, rx, tx (Mbit/s, nur WAN), loadDown, loadUp (%, nur WAN), protected,
+            vEnable, vPoe, vInternet (Statusvariablen der Schalter oder null)}] */
 (function () {
   'use strict';
   const OT = window.OT;
@@ -45,8 +46,46 @@
       if (typeof p.tx === 'number') html += fact(OT.T('Upload'), OT.esc(M(p.tx)) + (typeof p.loadUp === 'number' ? ' · ' + OT.esc(OT.num(p.loadUp, 0)) + ' %' : ''));
     }
     if (p.poe) html += fact('PoE', OT.icon('bolt') + ' ' + OT.esc(OT.T('PoE on')));
-    OT.sheet(html + '</div>');
+    else if (p.poePort) html += fact('PoE', OT.esc(OT.T('PoE off')));
+    OT.sheet(html + '</div>' + actions(p));
   };
+
+  // Aktionen im Port-Fenster wie beim Switch. Schalter nur mit Statusvariable (vEnable, vPoe, vInternet),
+  // ausgeführt wird deren Aktion; PoE-Neustart ohne Variable, nicht an geschützten Ports.
+  function actions(p) {
+    const label = p.device || p.desc || p.name || kindText(p);
+    const hint = text => '<div class="muted hint">' + OT.icon('lock') + ' ' + OT.esc(OT.T(text)) + '</div>';
+    let html = '';
+    if (p.vInternet) {
+      const online = !!p.vInternet.value;
+      const blocked = online && p.protected;
+      html += '<button class="tool' + (online ? ' danger' : '') + '"' + ((p.vInternet.action && !blocked) ? '' : ' disabled') + OT.vact(p.vInternet, !online) +
+        ' data-confirm="' + OT.esc(OT.F(online ? 'Disconnect the internet connection at port %d (%s)?' : 'Connect the internet connection at port %d (%s)?', p.port, label)) + '">' +
+        OT.icon('globe') + ' ' + OT.esc(OT.T(online ? 'Disconnect' : 'Connect')) + '</button>';
+    }
+    if (p.vEnable) {
+      const active = !!p.vEnable.value;
+      const wanActive = active && p.kind === 'wan' && p.link;
+      const blocked = active && (p.protected || wanActive);
+      html += '<button class="tool' + (active ? ' danger' : '') + '"' + ((p.vEnable.action && !blocked) ? '' : ' disabled') + OT.vact(p.vEnable, !active) +
+        ' data-confirm="' + OT.esc(OT.F(active ? 'Disable port %d (%s)? Connected devices lose their connection.' : 'Enable port %d (%s)?', p.port, label)) + '">' +
+        OT.icon('network-wired') + ' ' + OT.esc(OT.T(active ? 'Disable port' : 'Enable port')) + '</button>';
+      if (active && p.protected) html += hint('Protected: connection to the controller or entered as protected port');
+      else if (wanActive) html += hint('Active WAN port: disconnect the internet connection instead');
+    }
+    if (p.vPoe) {
+      const on = !!p.vPoe.value;
+      html += '<button class="tool"' + (p.vPoe.action ? '' : ' disabled') + OT.vact(p.vPoe, !on) +
+        ' data-confirm="' + OT.esc(OT.F(on ? 'Switch PoE off at port %d (%s)?' : 'Switch PoE on at port %d (%s)?', p.port, label)) + '">' +
+        OT.icon('bolt') + ' ' + OT.esc(OT.T(on ? 'Switch PoE off' : 'Switch PoE on')) + '</button>';
+    }
+    if (p.poePort && p.poe && !p.protected) {
+      html += '<button class="tool" data-act="TilePoeRecovery" data-value="' + OT.esc(String(p.port)) +
+        '" data-confirm="' + OT.esc(OT.F('Restart PoE at port %d (%s)? The connected device is switched off briefly.', p.port, label)) + '">' +
+        OT.icon('rotate') + ' ' + OT.esc(OT.T('Restart PoE')) + '</button>';
+    }
+    return html ? '<div class="acts">' + html + '</div>' : '';
+  }
 
   function portTile(p, size) {
     const off = inactive(p);

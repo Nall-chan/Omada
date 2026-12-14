@@ -90,7 +90,9 @@
             "Temperature": "Temperatur",
             "Health": "Gesundheit",
             "WAN %d download load": "WAN %d Auslastung Download",
-            "WAN %d upload load": "WAN %d Auslastung Upload"
+            "WAN %d upload load": "WAN %d Auslastung Upload",
+            "This value cannot be switched.": "Dieser Wert kann nicht geschaltet werden.",
+            "Port %d internet connection": "Port %d Internetverbindung"
         }
     }
 }

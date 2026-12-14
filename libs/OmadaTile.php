@@ -31,6 +31,12 @@ namespace Omada\Tile
 
         /** PoE eines Ports neu starten (Wert = Port). */
         public const PoeRecovery = 'TilePoeRecovery';
+
+        /**
+         * Statusvariable schalten (Wert = JSON {ident, value}): führt die wirksame Aktion der Variable aus
+         * (eigene Aktion des Nutzers oder Standardaktion des Moduls), nie die Funktion des Moduls direkt.
+         */
+        public const Variable = 'TileVariable';
     }
 
     /**
@@ -133,6 +139,10 @@ namespace Omada
                 $this->PushTile();
                 return true;
             }
+            if ($Ident === Action::Variable) {
+                $this->RunTileVariableAction((string) $Value);
+                return true;
+            }
             return false;
         }
 
@@ -179,6 +189,25 @@ namespace Omada
             }
             $Result['icon'] = (string) ($Presentation['ICON'] ?? ($Presentation['ICON_TRUE'] ?? ''));
             return $Result;
+        }
+
+        /**
+         * Schalter der Kachel: Aktion der Statusvariable ausführen (RequestAction auf die Variable).
+         * Ohne Variable oder mit abgeschalteter Aktion wird nichts geschaltet. Die Standardaktion landet
+         * wieder in RequestAction des Moduls (mit dem Ident der Variable, nicht mit Action::Variable).
+         *
+         * @param string $Json {"ident": Ident der Variable, "value": neuer Wert}
+         */
+        private function RunTileVariableAction(string $Json): void
+        {
+            $Data = json_decode($Json, true);
+            $Ident = is_array($Data) ? (string) ($Data['ident'] ?? '') : '';
+            $Variable = ($Ident !== '') ? $this->TileVariable($Ident) : null;
+            if (($Variable === null) || !$Variable['action'] || !array_key_exists('value', $Data)) {
+                echo $this->Translate('This value cannot be switched.') . PHP_EOL;
+                return;
+            }
+            \RequestAction($this->GetIDForIdent($Ident), $Data['value']);
         }
 
         /**

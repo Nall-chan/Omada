@@ -45,7 +45,7 @@
         },
         {
             "type": "Label",
-            "caption": "Unticking an option deletes its variables including their archive data. The tile shows all port values without variables."
+            "caption": "Unticking an option deletes its variables including their archive data. The tile shows all port values without variables; switching in the tile requires the switch variables."
         },
         {
             "name": "ProtectedPorts",

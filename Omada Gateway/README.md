@@ -39,6 +39,8 @@ Instanz für ein Omada Gateway (Router), das von einem TP-Link Omada SDN Control
 - Zustand des Gateways (Verbindungszustand inkl. Neustart, Firmware-Update und Einrichtung), CPU- und Speicherauslastung, Temperatur, Health-Wert, Startzeitpunkt, Firmwareversion, IP-Adresse und öffentliche IP-Adresse.
 - Je WAN-Port: Verbindung, Internetzugang, IP-Adresse, Download- und Upload-Rate, Auslastung von Download und Upload, Latenz, Paketverlust und Anbieter.
 - Je Port: Art (WAN, LAN, USB-Modem), Bauform (Kupfer, SFP, SFP+), Link, Geschwindigkeit, angeschlossenes Omada-Gerät, gesperrt laut Konfiguration und PoE (nur wenn der Controller es meldet). Optional die Verbindung je LAN-Port als Variable.
+- Ports aktivieren und deaktivieren, PoE je Port ein- und ausschalten und neu starten (nur Ports mit PoE), Internetverbindung je WAN-Port herstellen und trennen.
+- Schutz vor dem Abschalten des Ports, an dem der Omada Controller hängt, sowie frei wählbarer weiterer Ports. Aktive WAN-Ports lassen sich nicht deaktivieren, nur ihre Internetverbindung trennen.
 - Eigene Kachel mit Frontpanel der Ports, den WAN-Verbindungen und den belegten LAN-Ports.
 - Bedienung: Ortung (LED blinkt) und Neustart.
 
@@ -72,11 +74,17 @@ Eine manuell angelegte Instanz muss mit der Omada IO verbunden werden. Site-ID u
 | Site-ID                | `SiteId` | string | (leer)       | ID der Site im Omada Controller, zu der das Gateway gehört (interne ID, nicht der Name). |
 | MAC-Adresse des Geräts | `MAC`    | string | (leer)       | MAC-Adresse des Gateways, z. B. `AA-BB-CC-DD-EE-FF` oder `AA:BB:CC:DD:EE:FF`.            |
 | Verbindung je LAN-Port als Variablen | `PortLink` | boolean | `false` | Legt je LAN-Port die Variable `Port n Verbindung` an. Die Kachel zeigt alle Ports auch ohne diese Variablen. |
+| Schalter „Port aktiv“ je Port als Variablen | `PortSwitch` | boolean | `false` | Schaltbare Variable `Port n aktiv` je Port, den der Controller als schaltbar meldet |
+| Schalter „PoE“ je Port als Variablen | `PortPoeSwitch` | boolean | `false` | Schaltbare Variable `Port n PoE` je Port mit PoE |
+| Schalter „Internetverbindung“ je WAN-Port als Variablen | `PortInternetSwitch` | boolean | `false` | Schaltbare Variable `Port n Internetverbindung` je WAN-Port |
+| Geschützte Ports (nicht abschaltbar, z. B. Uplink: 8, 10) | `ProtectedPorts` | string | (leer) | Portnummern, die sich nicht deaktivieren und deren Internetverbindung sich nicht trennen lässt, getrennt durch Komma, Semikolon oder Leerzeichen (z. B. `8, 10`) |
 
 Fehlt Site-ID oder MAC-Adresse, bleibt die Instanz inaktiv (Status 104) und empfängt keine Daten.
 
+Der Port, an dem der Omada Controller hängt, wird aus der Topologie erkannt und ist immer geschützt.
+
 > [!WARNING]
-> Abwählen von `Verbindung je LAN-Port als Variablen` löscht die Variablen `Port n Verbindung` samt ihren Archivdaten.
+> Abwählen einer Port-Option löscht ihre Variablen samt Archivdaten. Die Kachel zeigt alle Ports auch ohne Variablen; die Schalter in der Kachel gibt es aber nur mit den Variablen.
 
 Beispiel:
 
@@ -135,10 +143,15 @@ Die Statusvariablen werden automatisch angelegt, sobald der Controller den jewei
 | WAN n Latenz           | `WanNLatency`  | integer | in ms                                                                        |
 | WAN n Paketverlust     | `WanNLoss`     | float   | in %                                                                         |
 | WAN n Anbieter         | `WanNProvider` | string  | Name des Anbieters laut Controller                                           |
-
 | Port n Verbindung      | `PortNLink`    | boolean | Link des LAN-Ports (Verbunden/Getrennt), nur mit der Option `Verbindung je LAN-Port als Variablen` |
+| Port n aktiv           | `PortNEnable`  | boolean | Port aktiviert/deaktiviert, bedienbar (nur mit der Option `PortSwitch`) |
+| Port n PoE             | `PortNPoeEnable` | boolean | PoE ein/aus, bedienbar (nur Ports mit PoE, nur mit der Option `PortPoeSwitch`) |
+| Port n Internetverbindung | `PortNInternet` | boolean | Internetverbindung des WAN-Ports herstellen/trennen, bedienbar (nur mit der Option `PortInternetSwitch`) |
 
 `n` ist die Portnummer des Gateways. Berücksichtigt werden alle WAN-Ports (auch SFP-WAN und USB-Modem) sowie WAN/LAN-Ports, die als WAN eingestellt sind. Ein Port ohne Adresse hat eine leere IP-Adresse. `Port n Verbindung` gibt es nur für LAN-Ports und für WAN/LAN-Ports, die als LAN eingestellt sind.
+
+> [!IMPORTANT]
+> Das Schalten von Ports, PoE und Internetverbindung ist nach der Open-API-Dokumentation umgesetzt und noch nicht an einem Gateway geprüft. Rückmeldungen dazu bitte im Forum.
 
 > [!NOTE]
 > Für LAN-Ports liefert der Controller keinen Link-Zustand. Ein Port mit angeschlossenem Omada-Gerät (z. B. Switch) gilt als verbunden. Ohne Omada-Gerät gilt ein Port als getrennt, wenn er 10 Mbit/s Halbduplex meldet und noch keine Daten übertragen hat; so melden sich freie Ports. Ein echtes 10-Mbit/s-Gerät ohne Datenverkehr erscheint deshalb als getrennt.
@@ -157,7 +170,7 @@ Das Modul bringt eine eigene Kachel mit. Sie passt sich der Größe an:
 - **3 × 2:** Kopfzeile mit Verbindungszustand, WAN online und aktiven Ports, darunter die WAN-Verbindungen (Download und Upload in Mbit/s) und die belegten LAN-Ports.
 - **7 × 4 und maximiert:** zusätzlich Temperatur, CPU, Speicher und Gesundheit in der Kopfzeile und ein Frontpanel aller Ports. WAN-Ports sind blau gekennzeichnet, LAN-Ports nach Bauform (`LAN`, `SFP`, `SFP+`). Ein grüner Port hat Link; unter der Nummer stehen das angeschlossene Omada-Gerät bzw. die Beschreibung des WAN-Ports und die Geschwindigkeit, bei WAN-Ports mit Link der Internetzugang (grüne bzw. rote Weltkugel). Darunter die WAN-Verbindungen mit Raten und Auslastung sowie die belegten LAN-Ports. Neustart und Firmware-Update (wenn verfügbar) stehen nach einer Sicherheitsabfrage in der Überschrift der WAN-Gruppe.
 
-Ein Klick auf einen Port oder eine Zeile zeigt die Details des Ports. Ports lassen sich über die Kachel nicht schalten.
+Ein Klick auf einen Port oder eine Zeile zeigt die Details des Ports. Dort gibt es, jeweils mit Sicherheitsabfrage, „Trennen“/„Verbinden“ für die Internetverbindung, „Port deaktivieren“/„Port aktivieren“, „PoE ausschalten“/„PoE einschalten“ und „PoE neu starten“. Die Schalter erscheinen nur, wenn die zugehörige Variable angelegt ist (Optionen `PortInternetSwitch`, `PortSwitch`, `PortPoeSwitch`). Die Kachel führt die Aktion der Variable aus, also auch eine eigene Aktion, die dort hinterlegt ist; ist die Aktion abgeschaltet, ist der Schalter gesperrt. An geschützten Ports und an aktiven WAN-Ports ist „Port deaktivieren“ gesperrt und mit einem Hinweis versehen.
 
 ![Kachel 7 × 4](imgs/tile_instance_7x4.png)
 
@@ -204,6 +217,46 @@ OMADA_UpdateWanStatus(12345);
 ```
 
 ```php
+bool OMADA_SetPortEnabled(integer $InstanzID, integer $Port, bool $Enable);
+```
+
+Aktiviert (`true`) oder deaktiviert (`false`) einen Port. Die Instanz kennt die Ports erst nach der ersten Abfrage. Geschützte Ports und WAN-Ports mit Link lassen sich nicht deaktivieren.
+
+```php
+OMADA_SetPortEnabled(12345, 5, false);
+```
+
+```php
+bool OMADA_SetPortPoe(integer $InstanzID, integer $Port, bool $Enable);
+```
+
+Schaltet PoE an einem Port ein (`true`) oder aus (`false`). Nur für Ports, für die der Controller eine PoE-Einstellung meldet.
+
+```php
+OMADA_SetPortPoe(12345, 3, true);
+```
+
+```php
+bool OMADA_RecoverPoe(integer $InstanzID, integer $Port);
+```
+
+Startet die PoE-Versorgung eines Ports neu; das angeschlossene Gerät wird kurz ausgeschaltet. Nicht an geschützten Ports.
+
+```php
+OMADA_RecoverPoe(12345, 3);
+```
+
+```php
+bool OMADA_SetWanConnection(integer $InstanzID, integer $Port, bool $Connect);
+```
+
+Stellt die Internetverbindung eines WAN-Ports her (`true`) oder trennt sie (`false`), wie „Verbinden“/„Trennen“ in der Oberfläche des Controllers. Die Internetverbindung geschützter Ports lässt sich nicht trennen.
+
+```php
+OMADA_SetWanConnection(12345, 4, false);
+```
+
+```php
 string OMADA_CollectTestData(integer $InstanzID);
 ```
 
@@ -234,13 +287,16 @@ OMADA_StartFirmwareUpdate(12345);
 
 **Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**
 
-Bedienbar ist die Variable `Ortung`.
+Bedienbar sind die Variable `Ortung` und, wenn die Optionen gewählt sind, `Port n aktiv`, `Port n PoE` und `Port n Internetverbindung`.
 
 Zusätzlich bringt die Library eigene Aktionen für Ereignisse, Ablaufpläne und den Skript-Editor mit (Kategorie der Instanz):
 
 - `Gerät neu starten`
 - `Gerät orten` (an/aus)
 - `Firmware-Update starten`
+- `Port aktivieren oder deaktivieren` (Port, an/aus)
+- `PoE eines Ports schalten` (Port, an/aus)
+- `PoE eines Ports neu starten` (Port)
 
 ## 9. Anhang
 

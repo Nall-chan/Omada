@@ -3,6 +3,7 @@
    Das Skript des Moduls setzt OT.render(data, size) und liefert damit das HTML der Kachel; die Kachel wird bei neuen Daten
    und beim Wechsel der Größenstufe neu gezeichnet. Bedient wird über Attribute im HTML:
    data-act="Ident" data-value="JSON"  -> requestAction(Ident, Wert), optional mit data-confirm="Text" (Sicherheitsabfrage)
+                                          Statusvariablen nur über OT.vact (Aktion TileVariable, führt die Aktion der Variable aus)
    data-on="Name"                      -> OT.handlers[Name](Element, Ereignis) des Modulskripts */
 (function () {
   'use strict';
@@ -61,14 +62,17 @@
     return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? 'var(--on-light)' : 'var(--on-dark)';
   };
   OT.val = v => OT.esc(JSON.stringify(v));
-  // Schalter für eine Statusvariable (Beschreibung aus TileVariable der Instanz), optional mit Sicherheitsabfrage.
+  // Bedienung einer Statusvariable: Die Instanz führt die Aktion der Variable aus (eigene Aktion des Nutzers oder
+  // Standardaktion), nicht ihre Funktion direkt. v = Beschreibung aus TileVariable der Instanz.
+  OT.vact = (v, value) => ' data-act="TileVariable" data-value="' + OT.val(JSON.stringify({ ident: v.ident, value: value })) + '"';
+  // Schalter für eine Statusvariable, optional mit Sicherheitsabfrage.
   // Ohne Variable kein Schalter; ohne Aktion abgedunkelt und nicht bedienbar.
   OT.toggle = (v, label, confirm) => {
-    if (!v) return '';
+    if (!v || !v.ident) return '';
     const on = !!v.value;
     const color = on ? OT.color(v.color) : '';
     return '<button class="toggle' + (on ? ' on' : '') + '"' + (v.action ? '' : ' disabled') +
-      ' data-act="' + OT.esc(v.ident) + '" data-value="' + OT.val(!on) + '"' + (confirm ? ' data-confirm="' + OT.esc(confirm) + '"' : '') +
+      OT.vact(v, !on) + (confirm ? ' data-confirm="' + OT.esc(confirm) + '"' : '') +
       (color ? ' style="--sw:' + color + '"' : '') +
       ' title="' + OT.esc(v.name) + ': ' + OT.esc(OT.vtext(v)) + '"><span class="knob"></span>' + (v.icon ? OT.icon(v.icon) : '') +
       '<span>' + OT.esc(label === undefined ? v.name : label) + '</span></button>';

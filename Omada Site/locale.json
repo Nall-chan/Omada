@@ -58,7 +58,8 @@
             "Wi-Fi health": "WLAN-Gesundheit",
             "WAN health": "WAN-Gesundheit",
             "Health": "Gesundheit",
-            "Devices": "Geräte"
+            "Devices": "Geräte",
+            "This value cannot be switched.": "Dieser Wert kann nicht geschaltet werden."
         }
     }
 }

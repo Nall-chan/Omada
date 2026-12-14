@@ -7,6 +7,7 @@ use Omada\Clients\Presence;
 use Omada\Clients\Variables as ClientVariables;
 use Omada\Device\Definition;
 use Omada\Device\DeviceData;
+use Omada\Device\Property;
 use Omada\Device\Variables;
 use PHPUnit\Framework\TestCase;
 
@@ -234,11 +235,24 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertNull($ByPort[5]['enable']);
         $this->assertFalse($ByPort[4]['poe']);
         $this->assertFalse($ByPort[12]['link']);
+        // PoE schaltbar nur mit poeMode in der Konfiguration (wan-status poe false reicht nicht), USB nie schaltbar
+        $this->assertTrue($ByPort[6]['poePort']);
+        $this->assertFalse($ByPort[4]['poePort']);
+        $this->assertNull($ByPort[12]['enable']);
         // Link-Variablen nur für LAN-Ports
-        $Values = DeviceData::GatewayPortValues($List);
+        $Values = DeviceData::GatewayPortValues($List, [Property::PortLink => true]);
         $this->assertSame(['Port2Link', 'Port3Link', 'Port5Link', 'Port6Link'], array_keys($Values));
         $this->assertTrue($Values['Port2Link'][2]);
         $this->assertFalse($Values['Port3Link'][2]);
+        // Ohne gewählte Option keine Variablen
+        $this->assertSame([], DeviceData::GatewayPortValues($List, []));
+        // Schalter: Port aktiv nur mit status in der Konfiguration, PoE nur mit poeMode, Internetverbindung nur für WAN mit internetState
+        $Values = DeviceData::GatewayPortValues($List, [Property::PortSwitch => true, Property::PortPoeSwitch => true, Property::PortInternetSwitch => true]);
+        $this->assertSame(['Port1Enable', 'Port1Internet', 'Port2Enable', 'Port4Internet', 'Port6Enable', 'Port6PoeEnable'], array_keys($Values));
+        $this->assertFalse($Values['Port6Enable'][2]);
+        $this->assertTrue($Values['Port6PoeEnable'][2]);
+        $this->assertFalse($Values['Port1Internet'][2]);
+        $this->assertTrue($Values['Port4Internet'][2]);
         $this->assertSame([], DeviceData::GatewayPortList([], $Details, $Info, $Wan, $Load, 'AA-BB-CC-00-00-01'));
     }
 
@@ -256,6 +270,21 @@ class OmadaDeviceLibTest extends TestCase
         foreach ($Keys as $Text) {
             $this->assertArrayHasKey($Text, $Locale, 'locale: ' . $Text);
         }
+    }
+
+    public function testTileSwitchesUseVariableAction(): void
+    {
+        // Kachel-Schalter für Statusvariablen nur über OT.vact (Aktion TileVariable führt die Aktion der Variable aus),
+        // nie mit dem Ident der Variable direkt (würde eine eigene Aktion des Nutzers umgehen)
+        foreach (glob(__DIR__ . '/../libs/tile/*.js') as $File) {
+            $Script = file_get_contents($File);
+            $this->assertSame(0, preg_match("/data-act=\"' \\+ OT\\.esc\\(/", $Script), basename($File) . ': data-act mit Variablen-Ident');
+        }
+        $this->assertStringContainsString('data-act="TileVariable"', file_get_contents(__DIR__ . '/../libs/tile/tile.js'));
+        // Ohne Variable liefert der Switch nur den Zustand: kein Ident, nicht schaltbar
+        $this->assertStringContainsString("['ident' => '', 'value' => \$Value, 'action' => false]", file_get_contents(__DIR__ . '/../libs/OmadaDevice.php'));
+        // Die Kachel-Aktion schaltet über RequestAction auf die Variable
+        $this->assertStringContainsString('\\RequestAction($this->GetIDForIdent($Ident), $Data[\'value\']);', file_get_contents(__DIR__ . '/../libs/OmadaTile.php'));
     }
 
     public function testClientDetails(): void
