@@ -171,6 +171,8 @@ Die Instanz bringt eine eigene Kachel mit (ab Symcon 9.1 auch maximiert als Voll
 
 Ein Klick auf einen Port (in der Frontansicht oder in der Portliste) öffnet das Port-Fenster mit Link, Portzustand und PoE. Dort gibt es getrennte Schaltflächen „Port deaktivieren“/„Port aktivieren“ und „PoE ausschalten“/„PoE einschalten“, jeweils mit Sicherheitsabfrage, sowie „PoE neu starten“. Die Schalter für Port und PoE erscheinen nur, wenn die Variablen angelegt sind (Optionen `PortSwitch`, `PortPoeSwitch`). Die Kachel führt die Aktion der Variable aus, also auch eine eigene Aktion, die dort hinterlegt ist; ist die Aktion abgeschaltet, ist der Schalter gesperrt. An geschützten Ports ist „Port deaktivieren“ gesperrt und mit einem Schloss-Hinweis versehen.
 
+![Port-Fenster](imgs/tile_port.png)
+
 Die Portnamen stammen aus der Konfiguration des Controllers. Ports ohne eigenen Namen erscheinen als „Port n“.
 
 Im Port-Fenster gibt es an PoE-Ports zusätzlich `PoE neu starten` (mit Sicherheitsabfrage, nicht an geschützten Ports). Ist ein Firmware-Update verfügbar, zeigt die große Stufe die Schaltfläche `Firmware aktualisieren`.
