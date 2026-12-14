@@ -79,6 +79,13 @@
   };
   // Zahl mit Nachkommastellen in der Sprache des Browsers
   OT.num = (n, digits) => (typeof n === 'number') ? n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '';
+  // Verbindungsgeschwindigkeit in Mbit/s: lang „2,5 Gbit/s“, kurz „2,5G“ (Frontpanel, Topologie)
+  OT.speed = (mbit, short) => {
+    if (typeof mbit !== 'number' || mbit <= 0) return '';
+    if (mbit < 1000) return mbit + (short ? 'M' : ' Mbit/s');
+    const g = mbit / 1000;
+    return OT.num(g, g % 1 ? 1 : 0) + (short ? 'G' : ' Gbit/s');
+  };
   // Kennzeichen mit dem formatierten Wert einer Statusvariable, Farbe laut Darstellung
   OT.badge = (v, cls) => {
     if (!v) return '';

@@ -91,7 +91,7 @@ namespace Omada
                 '/*CONFIG*/null' => json_encode($Config, self::$TileJsonFlags),
                 '/*STYLE*/'      => (string) file_get_contents($Dir . 'tile.css'),
                 '/*CORE*/'       => (string) file_get_contents($Dir . 'tile.js'),
-                '/*MODULE*/'     => (string) file_get_contents($this->GetTileScriptFile())
+                '/*MODULE*/'     => $this->GetTileSharedScript() . file_get_contents($this->GetTileScriptFile())
             ]);
         }
 
@@ -111,6 +111,14 @@ namespace Omada
          * Pfad zum Skript des Moduls.
          */
         abstract protected function GetTileScriptFile(): string;
+
+        /**
+         * Weitere gemeinsame Bausteine vor dem Skript des Moduls (z. B. `ports.js` für Switch und Gateway).
+         */
+        protected function GetTileSharedScript(): string
+        {
+            return '';
+        }
 
         /**
          * Meldet die Instanz als Kachel an; ab 9.1 auch maximiert (HTML im Vollbild).

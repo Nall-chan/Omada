@@ -2,7 +2,8 @@
    Klick auf einen Port öffnet ein Fenster mit „Port aktivieren/deaktivieren“, „PoE ein/aus“ (nur mit Statusvariable, es wird
    deren Aktion ausgeführt) und „PoE neu starten“ (je mit Sicherheitsabfrage).
    Daten (GetTileData): status, cpu, mem, clients, poePower, poeRemain, led (Statusvariablen) und
-   ports: [{port, name, link, poe, poeEnable, enable ({ident, value, action}; ident leer ohne Variable, oder null), protected, poePort, rx, tx}],
+   ports: [{port, name, link, speed (Mbit/s), duplex, phys, lag, lagPorts, lagType (siehe ports.js), poe,
+            poeEnable, enable ({ident, value, action}; ident leer ohne Variable, oder null), protected, poePort, rx, tx}],
    firmware: {latest, update} */
 (function () {
   'use strict';
@@ -19,6 +20,31 @@
     return p.name && p.name !== ('Port' + p.port) ? p.name : OT.F('Port %d', p.port);
   }
 
+  // Beschreibung für die gemeinsame Port-Anzeige (ports.js)
+  const desc = p => ({
+    port: p.port, kind: '', phys: p.phys, link: !!p.link, speed: p.speed, duplex: p.duplex, lag: p.lag, lagPorts: p.lagPorts, lagType: p.lagType,
+    enable: p.enable ? !!p.enable.value : null, off: !!p.enable && !p.enable.value
+  });
+  const poeState = p => p.poeEnable ? !!p.poeEnable.value : null;
+
+  // Details für Port-Fenster und Tooltip
+  function details(p) {
+    const label = portLabel(p), d = desc(p), on = poeState(p);
+    const rows = OT.ports.facts(d);
+    if (on !== null) rows.push([on ? 'on' : '', OT.T('PoE'), on ? (typeof p.poe === 'number' ? W(p.poe) : OT.T('On')) : OT.T('Off')]);
+    else if (typeof p.poe === 'number') rows.push([p.poe > 0 ? 'on' : '', OT.T('PoE'), W(p.poe)]);
+    if (d.link && !d.off) {
+      if (typeof p.rx === 'number') rows.push(['neutral', OT.T('Receive'), M(p.rx)]);
+      if (typeof p.tx === 'number') rows.push(['neutral', OT.T('Transmit'), M(p.tx)]);
+    }
+    return { head: OT.F('Port %d', p.port) + (label !== OT.F('Port %d', p.port) ? ' · ' + label : ''), rows: rows };
+  }
+  const findPort = port => (OT.data.ports || []).find(x => String(x.port) === port);
+  OT.ports.tip = port => {
+    const p = findPort(port);
+    return p ? details(p) : null;
+  };
+
   // Firmware-Update (nur wenn verfügbar), mit Sicherheitsabfrage
   const firmwareButton = d => (d.firmware && d.firmware.update && !(d.status && d.status.value === 6)) ?
     '<button class="tool" title="' + OT.esc(OT.F('Firmware update available: %s', d.firmware.latest || '')) + '" data-act="TileFirmwareUpdate" data-value="true" data-confirm="' +
@@ -26,16 +52,13 @@
 
   // Port-Fenster: Zustand und die beiden Aktionen getrennt (Port / PoE)
   OT.handlers.port = el => {
-    const p = (OT.data.ports || []).find(x => String(x.port) === el.dataset.port);
+    const p = findPort(el.dataset.port);
     if (!p) return;
     const label = portLabel(p);
     const active = p.enable ? !!p.enable.value : true;
-    const poeOn = p.poeEnable ? !!p.poeEnable.value : null;
-    let html = '<div class="sheethead">' + OT.esc(OT.F('Port %d', p.port)) + (label !== OT.F('Port %d', p.port) ? ' · ' + OT.esc(label) : '') + '</div><div class="facts">' +
-      '<span>' + OT.esc(OT.T('Link')) + '</span><span><span class="dot' + (p.link ? ' ok' : '') + '"></span> ' + OT.esc(p.link ? OT.T('Connected') : OT.T('No link')) + '</span>';
-    if (p.enable) html += '<span>' + OT.esc(OT.T('Port active')) + '</span><span>' + OT.esc(active ? OT.T('On') : OT.T('Off')) + '</span>';
-    if (poeOn !== null) html += '<span>PoE</span><span>' + OT.esc(poeOn ? (typeof p.poe === 'number' ? W(p.poe) : OT.T('PoE on')) : OT.T('PoE off')) + '</span>';
-    html += '</div><div class="acts">';
+    const poeOn = poeState(p);
+    const info = details(p);
+    let html = '<div class="sheethead">' + OT.esc(info.head) + '</div>' + OT.ports.factsHtml(info.rows) + '<div class="acts">';
     // Schalter nur mit Statusvariable (ident); ausgeführt wird deren Aktion
     if (switchable(p.enable)) {
       const blocked = active && p.protected;
@@ -58,38 +81,49 @@
     OT.sheet(html + '</div>');
   };
 
-  function portTile(p, size) {
-    const on = p.poeEnable ? !!p.poeEnable.value : null;
-    const inactive = p.enable && !p.enable.value;
-    const cls = ['port', p.link ? 'ok' : '', (on === true && p.poe > 0) ? 'poe' : '', on === false ? 'poeoff' : '', inactive ? 'inactive' : ''].join(' ');
-    let pw = '';
+  // withPoe: Das Panel hat PoE-Ports. Dann haben alle Ports zwei feste Zeilen (Geschwindigkeit, PoE), damit die Buchsen auf einer Höhe bleiben
+  function portTile(p, size, withPoe) {
+    const on = poeState(p);
+    const d = desc(p);
+    const cls = [OT.ports.classes(d), (on === true && p.poe > 0) ? 'poe' : '', on === false ? 'poeoff' : ''].filter(Boolean).join(' ');
+    const speed = d.link ? OT.speed(p.speed, true) : '';
+    let first = OT.esc(speed), second = '';
     if (on === false) {
-      pw = OT.icon('bolt') + OT.esc(size === 'compact' ? OT.T('Off') : OT.T('PoE off'));
+      second = OT.icon('bolt') + OT.esc(size === 'compact' ? OT.T('Off') : OT.T('PoE off'));
     } else if (typeof p.poe === 'number') {
       // Kompakt nur die Zahl (Einheit steht in der Kopfzeile)
-      pw = OT.icon('bolt') + OT.esc(size === 'compact' ? OT.num(p.poe, 1) : W(p.poe));
+      second = OT.icon('bolt') + OT.esc(size === 'compact' ? OT.num(p.poe, 1) : W(p.poe));
     }
-    if (inactive) pw = OT.icon('ban') + OT.esc(OT.T('Off'));
-    const title = portLabel(p) + (inactive ? ' – ' + OT.T('Port inactive') : (p.link ? '' : ' – ' + OT.T('No link')));
-    const inner = '<span class="jack"></span><span class="num">' + p.port + '</span><span class="pname">' + OT.esc(portLabel(p)) + '</span><span class="pw">' + pw + '</span>';
+    if (d.off) {
+      first = OT.icon('ban') + OT.esc(OT.T('Off'));
+      second = '';
+    }
+    const inner = OT.ports.jack(d) + '<span class="num">' + p.port + '</span><span class="pname">' + OT.esc(portLabel(p)) + '</span><span class="pw">' + first + '</span>' +
+      (withPoe ? '<span class="pw pwr">' + second + '</span>' : '');
+    const tip = ' data-tip="' + p.port + '"';
     if (hasActions(p)) {
-      return '<button class="' + cls + '" title="' + OT.esc(title) + '" data-on="port" data-port="' + p.port + '">' + inner + '</button>';
+      return '<button class="' + cls + '"' + tip + ' data-on="port" data-port="' + p.port + '">' + inner + '</button>';
     }
-    return '<div class="' + cls + '" title="' + OT.esc(title) + '">' + inner + '</div>';
+    return '<div class="' + cls + '"' + tip + '>' + inner + '</div>';
   }
 
+  // Zeile der Portliste (nur verbundene oder abgeschaltete Ports)
   function portRow(p) {
-    const on = p.poeEnable ? !!p.poeEnable.value : null;
+    const on = poeState(p);
+    const d = desc(p);
     const side = [];
-    if (typeof p.rx === 'number') side.push('↓ ' + OT.esc(M(p.rx)));
-    if (typeof p.tx === 'number') side.push('↑ ' + OT.esc(M(p.tx)));
+    if (d.link && !d.off) {
+      if (typeof p.rx === 'number') side.push('↓ ' + OT.esc(M(p.rx)));
+      if (typeof p.tx === 'number') side.push('↑ ' + OT.esc(M(p.tx)));
+    }
     if (on === false) side.push(OT.icon('bolt') + OT.esc(OT.T('PoE off')));
-    else if (typeof p.poe === 'number') side.push(OT.icon('bolt') + OT.esc(W(p.poe)));
-    const inactive = p.enable && !p.enable.value;
-    const state = inactive ? OT.T('Port inactive') : (p.link ? '' : OT.T('No link'));
+    else if (typeof p.poe === 'number' && !d.off) side.push(OT.icon('bolt') + OT.esc(W(p.poe)));
+    const l2 = [OT.F('Port %d', p.port)].concat(OT.ports.line(d));
+    if (d.off) l2.push(OT.T('Port inactive'));
+    const state = OT.ports.state(d);
     const clickable = hasActions(p);
-    return '<li class="row' + (p.link ? '' : ' off') + (clickable ? ' click" data-on="port" data-port="' + p.port : '') + '"><span class="dot' + (p.link ? ' ok' : '') + '"></span>' +
-      '<div class="main"><span class="l1">' + OT.esc(portLabel(p)) + '</span><span class="l2">' + OT.esc(OT.F('Port %d', p.port)) + (state ? ' · ' + OT.esc(state) : '') + '</span></div>' +
+    return '<li class="row' + (d.off ? ' off' : '') + (clickable ? ' click" data-on="port" data-port="' + p.port : '') + '">' + OT.ports.dot(state === 'inactive' ? '' : state) +
+      '<div class="main"><span class="l1">' + OT.esc(portLabel(p)) + '</span><span class="l2">' + OT.esc(l2.join(' · ')) + '</span></div>' +
       '<div class="side">' + side.join('<span class="muted">·</span>') + '</div></li>';
   }
 
@@ -131,9 +165,12 @@
     head += '</div>';
     // Abweichung vom Zwei-Spalten-Aufbau: Das Frontpanel braucht die volle Breite der Kachel,
     // Kennzahlen stehen deshalb als Kennzeichen in der Kopfzeile.
-    let html = head + '<div class="panel">' + ports.map(p => portTile(p, size)).join('') + '</div>';
+    const withPoe = ports.some(p => typeof p.poe === 'number' || poeState(p) !== null);
+    const listed = ports.filter(p => p.link || desc(p).off);
+    let html = head + '<div class="panel">' + ports.map(p => portTile(p, size, withPoe)).join('') + '</div>';
     if (size === 'wide' || size === 'full') {
-      html += controls(d) + '<div class="group grow"><div class="ghead"><span>' + OT.esc(OT.T('Ports')) + '</span></div><ul class="list">' + ports.map(portRow).join('') + '</ul></div>';
+      html += controls(d) + '<div class="group grow"><div class="ghead"><span>' + OT.esc(OT.T('Ports')) + '</span></div><ul class="list">' +
+        (listed.length ? listed.map(portRow).join('') : '<li class="empty">' + OT.esc(OT.T('No link')) + '</li>') + '</ul></div>';
     }
     return html;
   };

@@ -41,7 +41,7 @@ Instanz für einen Switch der Omada Agile Series (ES), der von einem TP-Link Oma
 - LED-Einstellung, Ortung (blinkende LED) und Neustart des Switches.
 - Eigene Kachel für die Kachel-Visualisierung mit Frontansicht der Ports.
 
-Die Instanz fragt den Controller nicht selbst zyklisch ab. Zustand, Auslastung, Ports und PoE-Werte kommen aus der regelmäßigen Abfrage der [Omada IO](../Omada%20IO/) (Geräte- und Client-Liste der Site, Intervall in der IO einstellbar). Zusätzlich liest die Instanz kurz nach der ersten Abfrage und danach alle 300 Sekunden die Konfiguration des Switches: LED-Einstellung, Portnamen, PoE-Modus und Portstatus (aktiv/deaktiviert) sowie aus der Topologie der Site den Port, an dem der Controller angeschlossen ist.
+Die Instanz fragt den Controller nicht selbst zyklisch ab. Zustand, Auslastung, Ports und PoE-Werte kommen aus der regelmäßigen Abfrage der [Omada IO](../Omada%20IO/) (Geräte- und Client-Liste der Site, Intervall in der IO einstellbar). Zusätzlich liest die Instanz kurz nach der ersten Abfrage und danach alle 300 Sekunden die Konfiguration des Switches: LED-Einstellung, Portnamen, PoE-Modus und Portstatus (aktiv/deaktiviert), Geschwindigkeit, Anschlussart und LAG der Ports sowie aus der Topologie der Site den Port, an dem der Controller angeschlossen ist.
 
 Statusvariablen werden erst angelegt, wenn der Controller den jeweiligen Wert liefert. Fehlt ein Wert, wird er nicht als 0 gewertet.
 
@@ -166,10 +166,27 @@ Hinweise:
 Die Instanz bringt eine eigene Kachel mit (ab Symcon 9.1 auch maximiert als Vollbild). Der Inhalt passt sich der Größe der Kachel an:
 
 - **Sehr klein:** Anzahl der verbundenen Ports und die PoE-Leistung.
-- **Kompakt:** Kopfzeile mit Verbindungszustand, verbundenen Ports und PoE-Leistung sowie die Frontansicht des Switches. Jeder Port zeigt Link (grün), Portname und PoE-Leistung, ausgeschaltetes PoE und deaktivierte Ports sind gekennzeichnet.
-- **Groß:** Zusätzlich CPU, Speicher und Clients in der Kopfzeile, die Auswahl der LED-Einstellung (Aus/An/Site-Einstellung), die Schaltfläche zum Neustart (mit Sicherheitsabfrage) und eine Portliste mit Name, Zustand, PoE-Leistung und, wenn `PortTraffic` aktiv ist, Empfangs- und Senderate.
+- **Kompakt:** Kopfzeile mit Verbindungszustand, verbundenen Ports und PoE-Leistung sowie die Frontansicht des Switches. Jeder Port zeigt Verbindung, Geschwindigkeit (z. B. `100M`, `1G`, `10G`) und PoE-Leistung, ausgeschaltetes PoE und deaktivierte Ports sind gekennzeichnet.
+- **Groß:** Zusätzlich die Portnamen, CPU, Speicher und Clients in der Kopfzeile, die Auswahl der LED-Einstellung (Aus/An/Site-Einstellung), die Schaltfläche zum Neustart (mit Sicherheitsabfrage) und eine Liste der verbundenen und der deaktivierten Ports mit Name, Anschlussart, Geschwindigkeit, LAG, PoE-Leistung, Empfangs- und Senderate.
 
-Ein Klick auf einen Port (in der Frontansicht oder in der Portliste) öffnet das Port-Fenster mit Link, Portzustand und PoE. Dort gibt es getrennte Schaltflächen „Port deaktivieren“/„Port aktivieren“ und „PoE ausschalten“/„PoE einschalten“, jeweils mit Sicherheitsabfrage, sowie „PoE neu starten“. Die Schalter für Port und PoE erscheinen nur, wenn die Variablen angelegt sind (Optionen `PortSwitch`, `PortPoeSwitch`). Die Kachel führt die Aktion der Variable aus, also auch eine eigene Aktion, die dort hinterlegt ist; ist die Aktion abgeschaltet, ist der Schalter gesperrt. An geschützten Ports ist „Port deaktivieren“ gesperrt und mit einem Schloss-Hinweis versehen.
+Farben und Schilder der Ports (bei Switch und Gateway gleich):
+
+| Anzeige | Bedeutung |
+| ------- | --------- |
+| Grün | Verbunden (ab 1 Gbit/s oder Geschwindigkeit nicht bekannt) |
+| Gelb | Verbunden, aber nur mit 10 oder 100 Mbit/s oder im Halbduplex |
+| Rot | Nur Gateway: WAN-Port verbunden, aber ohne Internet |
+| Grau | Keine Verbindung |
+| Abgeblendet mit „Aus“ | Port im Controller deaktiviert |
+Die Form der Buchse zeigt die Anschlussart: RJ45 als Buchse, SFP als flacher Schacht. Ein Schild über der Buchse gibt es nur bei Besonderheiten: `LAG` mit Nummer, sonst `SFP` oder `Combo`. Ob es ein SFP- oder SFP+-Schacht ist, liefert der Controller bei Switches nicht.
+
+Fährt man mit der Maus über einen Port, erscheinen seine Details als Liste: Portzustand, Verbindung, Geschwindigkeit, Anschlussart, LAG mit den zugehörigen Ports, PoE mit Leistung sowie Empfangs- und Senderate. Auf Touch-Geräten zeigt das Port-Fenster dieselben Angaben.
+
+![Tooltip mit den Details eines Ports](imgs/tile_tooltip.png)
+
+Geschwindigkeit, Anschlussart und LAG liest die Instanz zusammen mit der Konfiguration des Switches (alle 300 Sekunden und kurz nach einer Änderung der Verbindung). Die Anzeige der LAG-Nummer ist nach der Herstellerdoku umgesetzt und noch nicht an einem Switch mit LAG geprüft.
+
+Ein Klick auf einen Port (in der Frontansicht oder in der Portliste) öffnet das Port-Fenster mit den Details des Ports. Dort gibt es getrennte Schaltflächen „Port deaktivieren“/„Port aktivieren“ und „PoE ausschalten“/„PoE einschalten“, jeweils mit Sicherheitsabfrage, sowie „PoE neu starten“. Die Schalter für Port und PoE erscheinen nur, wenn die Variablen angelegt sind (Optionen `PortSwitch`, `PortPoeSwitch`). Die Kachel führt die Aktion der Variable aus, also auch eine eigene Aktion, die dort hinterlegt ist; ist die Aktion abgeschaltet, ist der Schalter gesperrt. An geschützten Ports ist „Port deaktivieren“ gesperrt und mit einem Schloss-Hinweis versehen.
 
 ![Port-Fenster](imgs/tile_port.png)
 

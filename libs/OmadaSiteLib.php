@@ -283,10 +283,6 @@ namespace Omada\Site
     class SiteData
     {
         /**
-         * Verbindungsgeschwindigkeit (linkSpeed der API) als Text.
-         */
-        public const LinkSpeeds = [1 => '10M', 2 => '100M', 3 => '1G', 4 => '2.5G', 5 => '10G'];
-        /**
          * Werte aus GET dashboard/overview-diagram. Gateway-Werte nur, wenn die Site Gateways hat.
          */
         /**
@@ -462,7 +458,7 @@ namespace Omada\Site
                     'clients'  => is_numeric($Node['clientCount'] ?? null) ? (int) $Node['clientCount'] : null,
                     'status'   => array_key_exists($Mac, $Status) ? (int) $Status[$Mac] : null,
                     'port'     => is_numeric($Wired['upLinkPort']['port'] ?? null) ? (int) $Wired['upLinkPort']['port'] : null,
-                    'speed'    => self::LinkSpeeds[(int) ($Wired['linkSpeed'] ?? 0)] ?? '',
+                    'speed'    => \Omada\Api\Protocol::LinkSpeeds[(int) ($Wired['linkSpeed'] ?? 0)] ?? null,
                     'channels' => $Channels,
                     'wireless' => isset($Node['wirelessUpLink'])
                 ];
@@ -539,7 +535,7 @@ namespace Omada\Site
                     'clients'  => null,
                     'status'   => $Device['status'],
                     'port'     => null,
-                    'speed'    => '',
+                    'speed'    => null,
                     'channels' => [],
                     'wireless' => false,
                     'missing'  => true

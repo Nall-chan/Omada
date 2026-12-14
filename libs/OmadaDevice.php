@@ -190,7 +190,7 @@ namespace Omada
             }
             foreach ($this->TestDataRequests() as $Label => [$Path, $ApiVersion]) {
                 $Response = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . sprintf($Path, $this->Mac()), null, $ApiVersion);
-                $Data[$Label] = array_key_exists(Flow::Error, $Response) ? ['error' => $Response[Flow::Error]] : ($Response[Flow::Result] ?? null);
+                $Data[$Label] = array_key_exists(Flow::Error, $Response) ? ['error' => $Response[Flow::Error]] : $this->FilterTestData($Label, $Response[Flow::Result] ?? null);
             }
             $Map = [];
             return 'data:application/json;base64,' . base64_encode((string) json_encode(\Omada\Api\Protocol::Anonymize($Data, $Map), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
@@ -353,6 +353,14 @@ namespace Omada
             $Requests['firmware'] = [DeviceConfig::FirmwareInfo, ''];
             $Requests['health'] = [$this->HealthPath() . $this->HealthQuery(), ''];
             return $Requests;
+        }
+
+        /**
+         * Antwort eines Endpunkts für die Testdaten eingrenzen (z. B. auf das eigene Gerät).
+         */
+        protected function FilterTestData(string $Label, mixed $Result): mixed
+        {
+            return $Result;
         }
 
         /**
@@ -550,6 +558,8 @@ namespace Omada
      * @property int[] $Ports alle Ports aus der Geräteliste
      * @property array $PortNames Port => Name aus der Port-Konfiguration
      * @property int[] $ControllerPorts Ports, an denen der Controller hängt (aus der Topologie)
+     * @property int[] $LagPorts Ports in einem LAG laut Port-Konfiguration (ohne Nummer)
+     * @property array $PortInfo Port => [speed, duplex, phys, lag, lagPorts, lagType] (DeviceData::SwitchPortInfo)
      * @property array $PortState Port => [link, poe, rx, tx, enable, poeEnable] für die Kachel (unabhängig von den Variablen)
      */
     abstract class OmadaSwitchBase extends OmadaDevice
@@ -557,7 +567,7 @@ namespace Omada
         use Tile;
 
         /** Texte des Kachel-Skripts (libs/tile/switch.js). */
-        private const TileTexts = ['Port %d', 'Connected', 'Port active', 'Port inactive', 'Disable port', 'Enable port', 'PoE on', 'Switch PoE off', 'Switch PoE on', 'Protected: connection to the controller or entered as protected port', 'Link', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'PoE', 'PoE off', 'Off', 'On', 'Site setting', 'LED', 'Reboot', 'Reboot the switch?', 'No link', 'Ports up', 'CPU', 'Memory', 'Clients', 'No port data yet', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'Ports'];
+        private const TileTexts = ['Speed', 'half duplex', 'Type', 'WAN', 'LAN', 'USB', 'Combo', 'LAG', 'Ports %s', 'Static', 'Receive', 'Transmit', 'Port %d', 'Connected', 'Port active', 'Port inactive', 'Disable port', 'Enable port', 'PoE on', 'Switch PoE off', 'Switch PoE on', 'Protected: connection to the controller or entered as protected port', 'Link', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'PoE', 'PoE off', 'Off', 'On', 'Site setting', 'LED', 'Reboot', 'Reboot the switch?', 'No link', 'Ports up', 'CPU', 'Memory', 'Clients', 'No port data yet', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'Ports'];
 
         /**
          * Interne Funktion des SDK.
@@ -579,6 +589,8 @@ namespace Omada
             $this->PoeOff = [];
             $this->Ports = [];
             $this->PortNames = [];
+            $this->LagPorts = [];
+            $this->PortInfo = [];
         }
 
         /**
@@ -592,6 +604,8 @@ namespace Omada
             $this->Ports = [];
             $this->PortNames = [];
             $this->ControllerPorts = [];
+            $this->LagPorts = [];
+            $this->PortInfo = [];
             $this->PortState = [];
             //Never delete this line!
             parent::ApplyChanges();
@@ -735,7 +749,7 @@ namespace Omada
         }
 
         /**
-         * Daten der Kachel: Kennzahlen und je Port Link, PoE-Leistung, PoE-Schalter und Raten.
+         * Daten der Kachel: Kennzahlen und je Port Link, Geschwindigkeit, Anschlussart, LAG, PoE-Leistung, PoE-Schalter und Raten.
          */
         protected function GetTileData(): array
         {
@@ -744,12 +758,22 @@ namespace Omada
             $Protected = $this->ProtectedPorts();
             $State = is_array($this->PortState) ? $this->PortState : [];
             $PoePorts = $this->PoePorts;
+            $Info = is_array($this->PortInfo) ? $this->PortInfo : [];
+            $LagPorts = is_array($this->LagPorts) ? $this->LagPorts : [];
             foreach ($this->Ports as $Port) {
                 $Values = $State[$Port] ?? [];
+                $Detail = $Info[$Port] ?? [];
                 $Ports[] = [
                     'port'      => $Port,
                     'name'      => (string) ($Names[$Port] ?? ''),
                     'link'      => $Values['link'] ?? null,
+                    'speed'     => $Detail['speed'] ?? null,
+                    'duplex'    => $Detail['duplex'] ?? null,
+                    'phys'      => $Detail['phys'] ?? null,
+                    // LAG ohne Nummer (0), wenn nur die Port-Konfiguration ihn meldet
+                    'lag'       => $Detail['lag'] ?? (in_array($Port, $LagPorts, true) ? 0 : null),
+                    'lagPorts'  => $Detail['lagPorts'] ?? [],
+                    'lagType'   => $Detail['lagType'] ?? null,
                     'poe'       => $Values['poe'] ?? null,
                     'poeEnable' => $this->TileSwitch(sprintf(Variables::PortPoeEnable, $Port), $Values['poeEnable'] ?? null),
                     'enable'    => $this->TileSwitch(sprintf(Variables::PortEnable, $Port), $Values['enable'] ?? null),
@@ -787,6 +811,15 @@ namespace Omada
         {
             return __DIR__ . '/tile/switch.js';
         }
+
+        /**
+         * Gemeinsame Port-Anzeige von Switch und Gateway.
+         */
+        protected function GetTileSharedScript(): string
+        {
+            return file_get_contents(__DIR__ . '/tile/ports.js');
+        }
+
         /**
          * Pfad der Port-Konfiguration (mit %s für die MAC).
          */
@@ -797,7 +830,21 @@ namespace Omada
          */
         protected function TestDataRequests(): array
         {
-            return array_merge(parent::TestDataRequests(), ['switch' => [$this->InfoPath(), '']]);
+            return array_merge(parent::TestDataRequests(), [
+                'switch'    => [$this->InfoPath(), ''],
+                'portsView' => [sprintf(SwitchConfig::PortOverviewPath, 1, SwitchConfig::PortOverviewPageSize), '']
+            ]);
+        }
+
+        /**
+         * Von der Port-Übersicht der Site nur die Ports dieses Switches in die Testdaten übernehmen.
+         */
+        protected function FilterTestData(string $Label, mixed $Result): mixed
+        {
+            if (($Label === 'portsView') && is_array($Result['data'] ?? null)) {
+                $Result['data'] = array_values(array_filter($Result['data'], fn ($Port) => strtoupper((string) ($Port['switchMac'] ?? '')) === $this->Mac()));
+            }
+            return $Result;
         }
 
         /**
@@ -829,7 +876,13 @@ namespace Omada
                 }
             }
             // Puffer der Kachel immer, Variablen nur für gewählte Optionen
-            $this->PortState = DeviceData::UpdatePortState(is_array($this->PortState) ? $this->PortState : [], $Values);
+            $Old = is_array($this->PortState) ? $this->PortState : [];
+            $New = DeviceData::UpdatePortState($Old, $Values);
+            $this->PortState = $New;
+            if (DeviceData::LinkChanged($Old, $New)) {
+                // Geschwindigkeit ist veraltet: Konfiguration gleich neu lesen statt erst im nächsten Intervall (siehe UpdateDevice)
+                $this->ConfigLoaded = false;
+            }
             return DeviceData::FilterPortValues($Values, $this->PortOptionStates());
         }
 
@@ -895,6 +948,29 @@ namespace Omada
         }
 
         /**
+         * Liest Geschwindigkeit, Anschlussart und LAG der Ports (optionale Zusatzabfrage: Fehler nur im Debug).
+         * Der Controller liefert die Ports aller Switches der Site, eine Filterung kennt die API nicht.
+         */
+        private function LoadPortInfo(): void
+        {
+            $Ports = [];
+            $Page = 1;
+            do {
+                $Response = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . sprintf(SwitchConfig::PortOverviewPath, $Page, SwitchConfig::PortOverviewPageSize));
+                $Data = $Response[Flow::Result]['data'] ?? null;
+                if (!is_array($Data)) {
+                    $this->SendDebug('Port overview', $Response[Flow::Error] ?? 'no data', 0);
+                    // Keine veralteten Werte zeigen
+                    $this->PortInfo = [];
+                    return;
+                }
+                $Ports = array_merge($Ports, $Data);
+                $Page++;
+            } while ((count($Data) > 0) && (count($Ports) < (int) ($Response[Flow::Result]['totalRows'] ?? 0)));
+            $this->PortInfo = DeviceData::SwitchPortInfo($Ports, $this->Mac());
+        }
+
+        /**
          * Liest die Port-Konfiguration (PoE an/aus, Profile, Namen) des Switches.
          */
         private function LoadPortConfig(): bool
@@ -906,6 +982,8 @@ namespace Omada
             $Config = DeviceData::PortConfig($Result, $this->PoePorts);
             $this->Profiles = $Config['Profiles'];
             $this->PortNames = $Config['Names'];
+            $this->LagPorts = $Config['Lag'];
+            $this->LoadPortInfo();
             $PoeOff = [];
             foreach ($Config['Values'] as [, $Port, $Enabled]) {
                 if (!$Enabled) {

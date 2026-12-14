@@ -10,44 +10,42 @@
   const OT = window.OT;
   const M = v => OT.num(v, 2) + ' Mbit/s';
 
-  // Geschwindigkeit: lang „2,5 Gbit/s“, kurz „2.5G“ (kompakte Kachel)
-  function speedText(mbit, short) {
-    if (typeof mbit !== 'number' || mbit <= 0) return '';
-    if (mbit >= 1000) {
-      const g = mbit / 1000;
-      return short ? OT.num(g, g % 1 ? 1 : 0) + 'G' : OT.num(g, g % 1 ? 1 : 0) + ' Gbit/s';
-    }
-    return short ? mbit + 'M' : mbit + ' Mbit/s';
-  }
-  const physText = p => ['', 'SFP', 'SFP+'][p.phys] || '';
   const kindText = p => p.kind === 'wan' ? OT.T('WAN') : (p.kind === 'usb' ? OT.T('USB') : OT.T('LAN'));
   // Beschriftung unter der Nummer: Gerät am Port, sonst Beschreibung bzw. Name des WAN-Ports, sonst Typ
   const portLabel = p => p.device || p.desc || (p.kind === 'wan' ? p.name : '') || kindText(p);
   const inactive = p => p.enable === false;
 
-  OT.handlers.port = el => {
-    const p = (OT.data.ports || []).find(x => String(x.port) === el.dataset.port);
-    if (!p) return;
-    const fact = (k, v) => v ? '<span>' + OT.esc(k) + '</span><span>' + v + '</span>' : '';
-    let html = '<div class="sheethead">' + OT.esc(OT.F('Port %d', p.port)) + ' · ' + OT.esc(p.name || kindText(p)) + '</div><div class="facts">';
-    html += fact(OT.T('Type'), OT.esc(kindText(p) + (physText(p) ? ' · ' + physText(p) : '')));
-    if (inactive(p)) {
-      html += fact(OT.T('Port active'), OT.esc(OT.T('Off')));
-    } else if (p.kind !== 'usb') {
-      html += fact(OT.T('Link'), '<span class="dot' + (p.link ? ' ok' : '') + '"></span> ' + OT.esc(p.link ? OT.T('Connected') : OT.T('No link')));
-    }
-    if (p.link) html += fact(OT.T('Speed'), OT.esc(speedText(p.speed) + (p.duplex === 1 ? ' ' + OT.T('half duplex') : '')));
-    if (p.device) html += fact(OT.T('Device'), OT.esc(p.device));
+  // Beschreibung für die gemeinsame Port-Anzeige (ports.js); Gateways melden keine LAGs
+  const desc = p => ({
+    port: p.port, kind: p.kind, phys: p.phys, link: !!p.link, speed: p.speed, duplex: p.duplex, internet: p.internet, lag: null,
+    enable: typeof p.enable === 'boolean' ? p.enable : null, off: inactive(p)
+  });
+
+  // Details für Port-Fenster und Tooltip
+  function details(p) {
+    const rows = OT.ports.facts(desc(p));
+    const load = v => typeof v === 'number' ? ' · ' + OT.num(v, 0) + ' %' : '';
+    if (p.device) rows.push(['neutral', OT.T('Device'), p.device]);
     if (p.kind === 'wan') {
-      if (p.desc) html += fact(OT.T('Description'), OT.esc(p.desc));
-      if (typeof p.internet === 'boolean') html += fact(OT.T('Internet'), '<span class="dot' + (p.internet ? ' ok' : ' error') + '"></span> ' + OT.esc(p.internet ? OT.T('Online') : OT.T('Offline')));
-      if (p.ip) html += fact(OT.T('IP address'), OT.esc(p.ip));
-      if (typeof p.rx === 'number') html += fact(OT.T('Download'), OT.esc(M(p.rx)) + (typeof p.loadDown === 'number' ? ' · ' + OT.esc(OT.num(p.loadDown, 0)) + ' %' : ''));
-      if (typeof p.tx === 'number') html += fact(OT.T('Upload'), OT.esc(M(p.tx)) + (typeof p.loadUp === 'number' ? ' · ' + OT.esc(OT.num(p.loadUp, 0)) + ' %' : ''));
+      if (p.desc) rows.push(['neutral', OT.T('Description'), p.desc]);
+      if (typeof p.internet === 'boolean') rows.push([p.internet ? 'ok' : (p.link ? 'error' : ''), OT.T('Internet'), p.internet ? OT.T('Online') : OT.T('Offline')]);
+      if (p.ip) rows.push(['neutral', OT.T('IP address'), p.ip]);
+      if (typeof p.rx === 'number') rows.push(['neutral', OT.T('Download'), M(p.rx) + load(p.loadDown)]);
+      if (typeof p.tx === 'number') rows.push(['neutral', OT.T('Upload'), M(p.tx) + load(p.loadUp)]);
     }
-    if (p.poe) html += fact('PoE', OT.icon('bolt') + ' ' + OT.esc(OT.T('PoE on')));
-    else if (p.poePort) html += fact('PoE', OT.esc(OT.T('PoE off')));
-    OT.sheet(html + '</div>' + actions(p));
+    if (p.poe || p.poePort) rows.push([p.poe ? 'on' : '', OT.T('PoE'), p.poe ? OT.T('On') : OT.T('Off')]);
+    return { head: OT.F('Port %d', p.port) + ' · ' + (p.name || kindText(p)), rows: rows };
+  }
+  const findPort = port => (OT.data.ports || []).find(x => String(x.port) === port);
+  OT.ports.tip = port => {
+    const p = findPort(port);
+    return p ? details(p) : null;
+  };
+  OT.handlers.port = el => {
+    const p = findPort(el.dataset.port);
+    if (!p) return;
+    const info = details(p);
+    OT.sheet('<div class="sheethead">' + OT.esc(info.head) + '</div>' + OT.ports.factsHtml(info.rows) + actions(p));
   };
 
   // Aktionen im Port-Fenster wie beim Switch. Schalter nur mit Statusvariable (vEnable, vPoe, vInternet),
@@ -87,25 +85,20 @@
     return html ? '<div class="acts">' + html + '</div>' : '';
   }
 
-  function portTile(p, size) {
+  function portTile(p) {
     const off = inactive(p);
-    const cls = ['port', p.kind, p.phys ? 'sfp' : '', (p.link && !off) ? 'ok' : '', off ? 'inactive' : '', p.poe ? 'poe' : ''].join(' ');
+    const d = desc(p);
+    const speed = OT.esc(OT.speed(p.speed, true));
     let pw = '';
     if (off) {
       pw = OT.icon('ban') + OT.esc(OT.T('Off'));
-    } else if (p.kind === 'wan') {
-      // WAN mit Link: Internet-Zustand als Symbol (rot nur bei Link ohne Internet), dazu die Geschwindigkeit
-      if (p.link) pw = '<span class="' + (p.internet ? 'ok' : 'error') + '">' + OT.icon('globe') + '</span>' + OT.esc(speedText(p.speed, true));
     } else if (p.link) {
-      pw = OT.esc(speedText(p.speed, true));
+      // WAN mit Link: Internet-Zustand als Symbol (rot nur bei Link ohne Internet), dazu die Geschwindigkeit
+      pw = (p.kind === 'wan' ? '<span class="' + (p.internet ? 'ok' : 'error') + '">' + OT.icon('globe') + '</span>' : '') + speed;
     }
     if (p.poe && !off) pw = OT.icon('bolt') + pw;
-    const title = OT.F('Port %d', p.port) + ' · ' + kindText(p) + (physText(p) ? ' ' + physText(p) : '') + (p.device ? ' · ' + p.device : '') +
-      (off ? ' – ' + OT.T('Port inactive') : (p.link || p.kind === 'usb' ? '' : ' – ' + OT.T('No link')));
-    const tag = '<span class="kind">' + OT.esc(p.kind === 'usb' ? OT.T('USB') : (p.kind === 'wan' ? OT.T('WAN') : (physText(p) || OT.T('LAN')))) + '</span>';
-    return '<button class="' + cls + '" title="' + OT.esc(title) + '" data-on="port" data-port="' + p.port + '">' + tag +
-      (p.kind === 'usb' ? '<span class="jack usb">' + OT.icon('plug') + '</span>' : '<span class="jack"></span>') +
-      '<span class="num">' + p.port + '</span>' + (size === 'compact' ? '' : '<span class="pname">' + OT.esc(portLabel(p)) + '</span>') + '<span class="pw">' + pw + '</span></button>';
+    return '<button class="' + OT.ports.classes(d) + (p.poe ? ' poe' : '') + '" data-tip="' + p.port + '" data-on="port" data-port="' + p.port + '">' + OT.ports.jack(d) +
+      '<span class="num">' + p.port + '</span><span class="pname">' + OT.esc(portLabel(p)) + '</span><span class="pw">' + pw + '</span></button>';
   }
 
   // Zeile einer WAN-Verbindung: Internet-Zustand, Adresse, Raten mit Auslastung
@@ -117,12 +110,14 @@
     if (typeof p.rx === 'number') side.push('↓ ' + rate(p.rx, p.loadDown));
     if (typeof p.tx === 'number') side.push('↑ ' + rate(p.tx, p.loadUp));
     const l2 = [OT.F('Port %d', p.port)];
-    if (!p.link) l2.push(OT.T('No link'));
+    if (inactive(p)) l2.push(OT.T('Port inactive'));
+    else if (!p.link) l2.push(OT.T('No link'));
     else {
       if (p.ip) l2.push(p.ip);
-      if (p.speed) l2.push(speedText(p.speed));
+      l2.push(...OT.ports.line(desc(p)));
     }
-    return '<li class="row click' + (p.link ? '' : ' off') + '" data-on="port" data-port="' + p.port + '"><span class="dot' + (p.internet ? ' ok' : (p.link ? ' error' : '')) + '"></span>' +
+    const state = OT.ports.state(desc(p));
+    return '<li class="row click' + (p.link ? '' : ' off') + '"' + (short ? ' data-tip="' + p.port + '"' : '') + ' data-on="port" data-port="' + p.port + '">' + OT.ports.dot(state === 'inactive' ? '' : state) +
       '<div class="main"><span class="l1">' + OT.esc(p.desc || p.name) + '</span><span class="l2">' + OT.esc(l2.join(' · ')) + '</span></div>' +
       '<div class="side">' + (p.link ? side.join('<span class="muted">·</span>') : '') + '</div></li>';
   }
@@ -132,9 +127,12 @@
     const off = inactive(p);
     const side = [];
     if (p.poe && !off) side.push(OT.icon('bolt') + OT.esc(OT.T('PoE on')));
-    if (p.link && !off) side.push(OT.esc(speedText(p.speed) + (p.duplex === 1 ? ' ' + OT.T('half duplex') : '')));
-    return '<li class="row click' + ((p.link && !off) ? '' : ' off') + '" data-on="port" data-port="' + p.port + '"><span class="dot' + ((p.link && !off) ? ' ok' : '') + '"></span>' +
-      '<div class="main"><span class="l1">' + OT.esc(p.device || p.name) + '</span><span class="l2">' + OT.esc(OT.F('Port %d', p.port) + (physText(p) ? ' · ' + physText(p) : '') + (off ? ' · ' + OT.T('Port inactive') : '')) + '</span></div>' +
+    const d = desc(p);
+    const state = OT.ports.state(d);
+    const l2 = [OT.F('Port %d', p.port)].concat(OT.ports.line(d));
+    if (off) l2.push(OT.T('Port inactive'));
+    return '<li class="row click' + ((p.link && !off) ? '' : ' off') + '"' + (OT.size === 'compact' ? ' data-tip="' + p.port + '"' : '') + ' data-on="port" data-port="' + p.port + '">' + OT.ports.dot(state === 'inactive' ? '' : state) +
+      '<div class="main"><span class="l1">' + OT.esc(p.device || p.name) + '</span><span class="l2">' + OT.esc(l2.join(' · ')) + '</span></div>' +
       '<div class="side">' + side.join('<span class="muted">·</span>') + '</div></li>';
   }
 
@@ -177,7 +175,7 @@
       return head + '<ul class="list">' + wans.map(wanRow).join('') + lans.map(lanRow).join('') + '</ul>';
     }
     // Wie beim Switch: Das Frontpanel braucht die volle Breite, Kennzahlen stehen als Kennzeichen in der Kopfzeile.
-    return head + '<div class="panel gw">' + ports.map(p => portTile(p, size)).join('') + '</div>' +
+    return head + '<div class="panel gw">' + ports.map(portTile).join('') + '</div>' +
       '<div class="group"><div class="ghead"><span>' + OT.esc(OT.T('WAN')) + '</span>' + controls(d) + '</div><ul class="list">' + wans.map(wanRow).join('') + '</ul></div>' +
       '<div class="group grow"><div class="ghead"><span>' + OT.esc(OT.T('LAN')) + '</span></div><ul class="list">' +
       (lans.length ? lans.map(lanRow).join('') : '<li class="empty">' + OT.esc(OT.T('No link')) + '</li>') + '</ul></div>';

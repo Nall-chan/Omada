@@ -99,8 +99,8 @@
             "Type": "Typ",
             "Port active": "Port aktiv",
             "Port inactive": "Port deaktiviert",
-            "Link": "Link",
-            "No link": "Kein Link",
+            "Link": "Verbindung",
+            "No link": "Keine Verbindung",
             "Speed": "Geschwindigkeit",
             "half duplex": "Halbduplex",
             "Device": "Gerät",
@@ -142,7 +142,12 @@
             "Disconnect": "Trennen",
             "Connect": "Verbinden",
             "Disconnect the internet connection at port %d (%s)?": "Internetverbindung an Port %d (%s) trennen?",
-            "Connect the internet connection at port %d (%s)?": "Internetverbindung an Port %d (%s) herstellen?"
+            "Connect the internet connection at port %d (%s)?": "Internetverbindung an Port %d (%s) herstellen?",
+            "Combo": "Combo",
+            "LAG": "LAG",
+            "Ports %s": "Ports %s",
+            "Static": "statisch",
+            "PoE": "PoE"
         }
     }
 }

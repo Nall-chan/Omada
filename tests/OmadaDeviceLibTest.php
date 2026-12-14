@@ -256,20 +256,64 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertSame([], DeviceData::GatewayPortList([], $Details, $Info, $Wan, $Load, 'AA-BB-CC-00-00-01'));
     }
 
-    public function testGatewayTileTexts(): void
+    public function testPortTileTexts(): void
     {
-        // Jeder Text des Kachel-Skripts steht in TileTexts des Moduls und ist übersetzt
-        preg_match_all("/OT\\.[TF]\\('([^']+)'/", file_get_contents(__DIR__ . '/../libs/tile/gateway.js'), $Match);
-        $this->assertSame(1, preg_match('/const TileTexts = \[(.*?)\];/s', file_get_contents(__DIR__ . '/../Omada Gateway/module.php'), $Const));
-        preg_match_all("/'((?:[^'\\\\]|\\\\.)*)'/", $Const[1], $Items);
-        $Keys = $Items[1];
-        $Locale = json_decode(file_get_contents(__DIR__ . '/../Omada Gateway/locale.json'), true)['translations']['de'];
-        foreach (array_unique($Match[1]) as $Text) {
-            $this->assertContains($Text, $Keys, 'TileTexts: ' . $Text);
+        // Jeder Text der Kachel-Skripte (Modul und gemeinsame Port-Anzeige) steht in TileTexts des Moduls und ist übersetzt
+        $Modules = [
+            'Omada Gateway'   => ['gateway.js', 'Omada Gateway/module.php'],
+            'Omada Switch'    => ['switch.js', 'libs/OmadaDevice.php'],
+            'Omada Switch ES' => ['switch.js', 'libs/OmadaDevice.php']
+        ];
+        foreach ($Modules as $Module => [$Script, $Source]) {
+            $Scripts = file_get_contents(__DIR__ . '/../libs/tile/' . $Script);
+            $Shared = file_get_contents(__DIR__ . '/../libs/tile/ports.js');
+            preg_match_all("/OT\\.[TF]\\('([^']+)'/", $Scripts . $Shared, $Match);
+            $this->assertSame(1, preg_match('/const TileTexts = \[(.*?)\];/s', file_get_contents(__DIR__ . '/../' . $Source), $Const));
+            preg_match_all("/'((?:[^'\\\\]|\\\\.)*)'/", $Const[1], $Items);
+            $Keys = $Items[1];
+            $Locale = json_decode(file_get_contents(__DIR__ . '/../' . $Module . '/locale.json'), true)['translations']['de'];
+            foreach (array_unique($Match[1]) as $Text) {
+                $this->assertContains($Text, $Keys, $Module . ' TileTexts: ' . $Text);
+            }
+            foreach ($Keys as $Text) {
+                $this->assertArrayHasKey($Text, $Locale, $Module . ' locale: ' . $Text);
+            }
         }
-        foreach ($Keys as $Text) {
-            $this->assertArrayHasKey($Text, $Locale, 'locale: ' . $Text);
-        }
+    }
+
+    public function testSwitchPortInfo(): void
+    {
+        // Ports 1, 4 und 5 wie live am ES206GP (Port 5 ohne Link meldet linkSpeed 1 und duplex 1), LAG 9/10 nach Doku
+        $Mac = '02-00-00-00-00-01';
+        $Ports = [
+            ['port' => 1, 'switchMac' => $Mac, 'type' => 1, 'portStatus' => ['linkStatus' => 1, 'linkSpeed' => 2, 'duplex' => 2]],
+            ['port' => 4, 'switchMac' => $Mac, 'type' => 1, 'portStatus' => ['linkStatus' => 1, 'linkSpeed' => 3, 'duplex' => 2]],
+            ['port' => 5, 'switchMac' => $Mac, 'type' => 2, 'portStatus' => ['linkStatus' => 0, 'linkSpeed' => 1, 'duplex' => 1]],
+            ['port' => 9, 'switchMac' => $Mac, 'type' => 3, 'portStatus' => ['linkStatus' => 1, 'linkSpeed' => 5, 'duplex' => 2], 'lagSetting' => ['id' => 2, 'ports' => [10, 9], 'lagType' => 2]],
+            // Mitglied ohne Portliste, Nummer nur im alten Feld
+            ['port' => 10, 'switchMac' => $Mac, 'type' => 3, 'portStatus' => ['linkStatus' => 1, 'linkSpeed' => 5, 'duplex' => 2], 'lagSetting' => ['lagId' => 2]],
+            ['port' => 11, 'switchMac' => $Mac],
+            // Anderer Switch der Site
+            ['port' => 1, 'switchMac' => '02-00-00-00-00-02', 'type' => 3, 'portStatus' => ['linkStatus' => 1, 'linkSpeed' => 5, 'duplex' => 2]]
+        ];
+        $Info = DeviceData::SwitchPortInfo($Ports, $Mac);
+        $this->assertSame([1, 4, 5, 9, 10, 11], array_keys($Info));
+        $this->assertSame(['speed' => 100, 'duplex' => 2, 'phys' => 0, 'lag' => null, 'lagPorts' => [], 'lagType' => null], $Info[1]);
+        $this->assertSame(1000, $Info[4]['speed']);
+        // Ohne Link keine Geschwindigkeit und kein Halbduplex
+        $this->assertSame([null, null, 3], [$Info[5]['speed'], $Info[5]['duplex'], $Info[5]['phys']]);
+        $this->assertSame(['speed' => 10000, 'duplex' => 2, 'phys' => 1, 'lag' => 2, 'lagPorts' => [9, 10], 'lagType' => 2], $Info[9]);
+        $this->assertSame([2, [9, 10], null], [$Info[10]['lag'], $Info[10]['lagPorts'], $Info[10]['lagType']]);
+        // Fehlende Angaben bleiben unbekannt
+        $this->assertSame([null, null, null], [$Info[11]['speed'], $Info[11]['duplex'], $Info[11]['phys']]);
+        $this->assertSame([], DeviceData::SwitchPortInfo([], $Mac));
+    }
+
+    public function testLinkChanged(): void
+    {
+        $this->assertTrue(DeviceData::LinkChanged([1 => ['link' => true]], [1 => ['link' => false]]));
+        $this->assertFalse(DeviceData::LinkChanged([1 => ['link' => true]], [1 => ['link' => true], 2 => ['link' => true]]));
+        $this->assertFalse(DeviceData::LinkChanged([], [1 => ['link' => true]]));
     }
 
     public function testTileSwitchesUseVariableAction(): void
@@ -406,6 +450,7 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertFalse($Config['Values']['Port5Enable'][2]);
         // LAG-Ports: status laut Doku ungültig
         $this->assertArrayNotHasKey('Port7Enable', $Config['Values']);
+        $this->assertSame([7], $Config['Lag']);
         $Topology = [
             'topologyNodes' => [
                 ['type' => 'switch', 'mac' => 'A8-29-48-00-00-01'],

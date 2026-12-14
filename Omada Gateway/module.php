@@ -35,7 +35,7 @@ class OmadaGateway extends \Omada\OmadaDevice
     use \Omada\Tile;
 
     /** Texte des Kachel-Skripts (libs/tile/gateway.js). */
-    private const TileTexts = ['WAN', 'LAN', 'USB', 'Port %d', 'Type', 'Port active', 'Port inactive', 'Off', 'On', 'Link', 'Connected', 'No link', 'Speed', 'half duplex', 'Device', 'Description', 'Internet', 'Online', 'Offline', 'IP address', 'Download', 'Upload', 'PoE on', 'PoE off', 'Reboot the gateway? The internet connection is interrupted.', 'Reboot', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'No port data yet', 'WAN online', 'Ports up', 'CPU', 'Memory', 'Disable port', 'Enable port', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'Switch PoE off', 'Switch PoE on', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Protected: connection to the controller or entered as protected port', 'Active WAN port: disconnect the internet connection instead', 'Disconnect', 'Connect', 'Disconnect the internet connection at port %d (%s)?', 'Connect the internet connection at port %d (%s)?'];
+    private const TileTexts = ['WAN', 'LAN', 'USB', 'Combo', 'LAG', 'Ports %s', 'Static', 'PoE', 'Port %d', 'Type', 'Port active', 'Port inactive', 'Off', 'On', 'Link', 'Connected', 'No link', 'Speed', 'half duplex', 'Device', 'Description', 'Internet', 'Online', 'Offline', 'IP address', 'Download', 'Upload', 'PoE on', 'PoE off', 'Reboot the gateway? The internet connection is interrupted.', 'Reboot', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'No port data yet', 'WAN online', 'Ports up', 'CPU', 'Memory', 'Disable port', 'Enable port', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'Switch PoE off', 'Switch PoE on', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Protected: connection to the controller or entered as protected port', 'Active WAN port: disconnect the internet connection instead', 'Disconnect', 'Connect', 'Disconnect the internet connection at port %d (%s)?', 'Connect the internet connection at port %d (%s)?'];
 
     /** Port-Variablen des Gateways: Option => Vorlagen (Link nur LAN, Internetverbindung nur WAN). */
     private const PortOptions = [
@@ -311,6 +311,14 @@ class OmadaGateway extends \Omada\OmadaDevice
     protected function GetTileScriptFile(): string
     {
         return dirname(__DIR__) . '/libs/tile/gateway.js';
+    }
+
+    /**
+     * Gemeinsame Port-Anzeige von Switch und Gateway.
+     */
+    protected function GetTileSharedScript(): string
+    {
+        return file_get_contents(dirname(__DIR__) . '/libs/tile/ports.js');
     }
 
     /**

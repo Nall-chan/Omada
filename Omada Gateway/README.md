@@ -168,7 +168,20 @@ Das Modul bringt eine eigene Kachel mit. Sie passt sich der Größe an:
 
 - **1 × 1:** Anzahl der WAN-Ports mit Internetzugang.
 - **3 × 2:** Kopfzeile mit Verbindungszustand, WAN online und aktiven Ports, darunter die WAN-Verbindungen (Download und Upload in Mbit/s) und die belegten LAN-Ports.
-- **7 × 4 und maximiert:** zusätzlich Temperatur, CPU, Speicher und Gesundheit in der Kopfzeile und ein Frontpanel aller Ports. WAN-Ports sind blau gekennzeichnet, LAN-Ports nach Bauform (`LAN`, `SFP`, `SFP+`). Ein grüner Port hat Link; unter der Nummer stehen das angeschlossene Omada-Gerät bzw. die Beschreibung des WAN-Ports und die Geschwindigkeit, bei WAN-Ports mit Link der Internetzugang (grüne bzw. rote Weltkugel). Darunter die WAN-Verbindungen mit Raten und Auslastung sowie die belegten LAN-Ports. Neustart und Firmware-Update (wenn verfügbar) stehen nach einer Sicherheitsabfrage in der Überschrift der WAN-Gruppe.
+- **7 × 4 und maximiert:** zusätzlich Temperatur, CPU, Speicher und Gesundheit in der Kopfzeile und ein Frontpanel aller Ports. Unter der Nummer stehen das angeschlossene Omada-Gerät bzw. die Beschreibung des WAN-Ports und die Geschwindigkeit, bei WAN-Ports mit Link der Internetzugang (grüne bzw. rote Weltkugel). Darunter die WAN-Verbindungen mit Raten und Auslastung sowie die belegten LAN-Ports. Neustart und Firmware-Update (wenn verfügbar) stehen nach einer Sicherheitsabfrage in der Überschrift der WAN-Gruppe.
+
+Farben und Schilder der Ports (bei Switch und Gateway gleich):
+
+| Anzeige | Bedeutung |
+| ------- | --------- |
+| Grün | Verbunden (ab 1 Gbit/s oder Geschwindigkeit nicht bekannt) |
+| Gelb | Verbunden, aber nur mit 10 oder 100 Mbit/s oder im Halbduplex |
+| Rot | Nur Gateway: WAN-Port verbunden, aber ohne Internet |
+| Grau | Keine Verbindung |
+| Abgeblendet mit „Aus“ | Port im Controller deaktiviert |
+Die Form der Buchse zeigt die Anschlussart: RJ45 als Buchse, SFP und SFP+ als flacher Schacht, USB als Symbol. Ein Schild über der Buchse gibt es nur bei Besonderheiten: `WAN` (blau), sonst `SFP`, `SFP+` oder `USB`.
+
+Fährt man mit der Maus über einen Port, erscheinen seine Details als Liste (Portzustand, Verbindung, Geschwindigkeit, Typ, angeschlossenes Gerät, Internet, Raten, PoE). Auf Touch-Geräten zeigt das Port-Fenster dieselben Angaben.
 
 Ein Klick auf einen Port oder eine Zeile zeigt die Details des Ports. Dort gibt es, jeweils mit Sicherheitsabfrage, „Trennen“/„Verbinden“ für die Internetverbindung, „Port deaktivieren“/„Port aktivieren“, „PoE ausschalten“/„PoE einschalten“ und „PoE neu starten“. Die Schalter erscheinen nur, wenn die zugehörige Variable angelegt ist (Optionen `PortInternetSwitch`, `PortSwitch`, `PortPoeSwitch`). Die Kachel führt die Aktion der Variable aus, also auch eine eigene Aktion, die dort hinterlegt ist; ist die Aktion abgeschaltet, ist der Schalter gesperrt. An geschützten Ports und an aktiven WAN-Ports ist „Port deaktivieren“ gesperrt und mit einem Hinweis versehen.
 

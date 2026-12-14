@@ -74,7 +74,7 @@
       const mid = p.y + (c.y - p.y) * 0.62;
       lines += '<path d="M' + p.x + ' ' + p.y + ' V' + mid + ' H' + c.x + ' V' + c.y + '"' + (n.wirelessLink ? ' class="mesh"' : '') + '/>';
       if (size !== 'compact') {
-        const text = [n.port ? OT.F('Port %d', n.port) : '', n.speed || ''].filter(Boolean).join(' · ');
+        const text = [n.port ? OT.F('Port %d', n.port) : '', OT.speed(n.speed, true)].filter(Boolean).join(' · ');
         if (text) labels += '<span class="elabel" style="left:' + c.x + '%;top:' + mid + '%">' + OT.esc(text) + '</span>';
       }
     });

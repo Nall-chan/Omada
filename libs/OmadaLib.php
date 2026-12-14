@@ -166,6 +166,12 @@ namespace Omada\Api
         public const TokenPath = 'authorize/token';
         public const InfoPath = '/api/info';
 
+        /**
+         * linkSpeed der Open API in Mbit/s (Doku getDeviceList/topology; 5 = 10 Gbit/s am ER8411 bestätigt).
+         * Die Doku von switches/ports/overview nennt abweichend 4 = 10 Gbit/s (vermutlich veraltet, nicht live geprüft).
+         */
+        public const LinkSpeeds = [1 => 10, 2 => 100, 3 => 1000, 4 => 2500, 5 => 10000, 6 => 5000, 7 => 25000, 8 => 100000];
+
         // Fehlercodes mit besonderer Behandlung
         public const AccessTokenExpired = -44112;
         public const AccessTokenInvalid = -44113;

@@ -58,6 +58,8 @@ input { font: inherit; color: var(--text); background: var(--surface); border: 1
 .dot.on { background: var(--accent); }
 .dot.ok { background: var(--ok); }
 .dot.warning { background: var(--warning); }
+.dot.info { background: var(--info); }
+.dot.neutral { background: var(--neutral); }
 .dot.event { background: var(--event); }
 .dot.info { background: var(--info); }
 .dot.error { background: var(--error); }
@@ -130,11 +132,15 @@ input { font: inherit; color: var(--text); background: var(--surface); border: 1
 .port .jack { width: 30px; height: 22px; border-radius: 3px 3px 6px 6px; background: color-mix(in srgb, var(--text) 22%, transparent); position: relative; }
 .port .jack::after { content: ''; position: absolute; left: 9px; right: 9px; bottom: 3px; height: 5px; border-radius: 1px; background: var(--card); opacity: .7; }
 .port.ok .jack { background: color-mix(in srgb, var(--ok) 55%, var(--text) 10%); }
+/* Link nur mit 10/100 Mbit/s oder Halbduplex */
+.port.warning .jack { background: color-mix(in srgb, var(--warning) 75%, var(--text) 10%); }
+/* WAN mit Link, aber ohne Internet */
+.port.error .jack { background: color-mix(in srgb, var(--error) 65%, var(--text) 10%); }
 .port .num { font-size: 12px; font-weight: 600; }
 .port .pname { font-size: 10.5px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.port .pw { font-size: 10.5px; color: var(--muted); min-height: 14px; display: inline-flex; align-items: center; gap: 2px; }
-.port.poe .pw { color: var(--text); }
-.port.poeoff .pw { color: var(--disabled); text-decoration: line-through; }
+.port .pw { font-size: 10.5px; color: var(--muted); height: 15px; line-height: 15px; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.port.poe .pwr { color: var(--text); }
+.port.poeoff .pwr { color: var(--disabled); text-decoration: line-through; }
 button.port { cursor: pointer; }
 button.port:hover:not(:disabled) { border-color: var(--line); }
 .port.busy { border-color: var(--accent); }
@@ -148,7 +154,7 @@ button.port:hover:not(:disabled) { border-color: var(--line); }
 .size-compact .port .jack::after { left: 6px; right: 6px; }
 .size-compact .port .pw { font-size: 9px; letter-spacing: -.02em; }
 .size-compact .port .pw i, .size-compact .port .pw svg { display: none; }
-.size-compact .port .pw { white-space: nowrap; }
+.size-compact .port .pw { height: 11px; line-height: 11px; }
 .size-compact .head { gap: 4px; }
 .size-wide .panel, .size-full .panel { --port-w: 78px; }
 
@@ -237,19 +243,33 @@ i[class^="fa-"], svg.svg-inline--fa, .nicon svg, .badge svg, .pw svg, .lastalert
 .seg { flex: none; align-self: flex-start; }
 
 /* Detail-Fenster (Port) */
-.sheet > div { min-width: 240px; gap: 10px; }
+.sheet > div { min-width: 240px; gap: 10px; max-height: calc(100vh - 8px); overflow-y: auto; }
+/* Niedrige Kachel: Fenster enger setzen, damit „Schließen“ ohne Scrollen erreichbar bleibt */
+@media (max-height: 380px) {
+  .sheet > div { padding: 8px 14px; gap: 6px; }
+  .sheet .pfacts { gap: 1px 8px; }
+  .sheet .acts { gap: 4px; }
+  .sheet .acts .tool, .sheet .btns .tool { padding-top: 4px; padding-bottom: 4px; }
+}
 .sheethead { font-weight: 600; }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; }
 .facts > span:nth-child(odd) { color: var(--muted); }
 .facts .dot { display: inline-block; vertical-align: middle; }
+/* Details eines Ports: Punkt in der Zustandsfarbe, Bezeichnung, Wert (Port-Fenster und Tooltip) */
+.pfacts { display: grid; grid-template-columns: auto auto 1fr; gap: 4px 8px; align-items: center; font-size: 13px; }
+.tip { position: fixed; z-index: 5; pointer-events: none; max-width: calc(100vw - 8px); padding: 8px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 4px 16px rgb(0 0 0 / .25); font-size: 12px; }
+.tip .pfacts { font-size: 12px; gap: 2px 8px; margin-top: 4px; }
 .acts { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .acts .tool { justify-content: center; padding: 6px 12px; }
 .acts .tool:disabled { opacity: .5; }
 .acts .hint { font-size: 11.5px; display: flex; align-items: center; gap: 4px; }
 .acts svg, .facts svg { width: 1em; height: 1em; }
-.port.inactive .jack { background: color-mix(in srgb, var(--error) 45%, var(--text) 10%); }
-.port.inactive .pw { color: var(--error); }
-/* Gateway-Frontpanel: Art des Ports oben (WAN in Info-Farbe, LAN/SFP neutral), SFP-Schacht flacher, USB als Symbol */
+/* Abgeschalteter Port: gewollt, kein Fehler, deshalb nur abgeblendet mit Sperrsymbol */
+.port.inactive .jack { background: var(--disabled); opacity: .45; }
+.port.inactive .num, .port.inactive .pname, .port.inactive .pw { color: var(--disabled); }
+/* Anschlussart (Switch und Gateway): RJ45 als Buchse, SFP-Schacht flacher, USB als Symbol. Schild oben nur bei Besonderheiten
+   (WAN in Info-Farbe, LAG, SFP, SFP+, Combo, USB neutral). Ports unten ausgerichtet, damit die Buchsen auch ohne Schild auf einer Höhe bleiben */
+.port { justify-content: flex-end; }
 .port .kind { font-size: 9.5px; font-weight: 600; letter-spacing: .04em; line-height: 1.2; padding: 0 5px; border-radius: 999px; background: var(--line); color: var(--muted); }
 .port.wan .kind { background: color-mix(in srgb, var(--info) 18%, transparent); color: var(--info); }
 .port.wan { border-color: color-mix(in srgb, var(--info) 35%, transparent); }
@@ -269,7 +289,7 @@ i[class^="fa-"], svg.svg-inline--fa, .nicon svg, .badge svg, .pw svg, .lastalert
 .size-wide .panel.gw .port .jack { width: 24px; height: 17px; }
 .size-wide .panel.gw .port.sfp .jack { height: 12px; }
 .size-wide .panel.gw .port .pname, .size-wide .panel.gw .port .pw { font-size: 9.5px; }
-.size-wide .panel.gw .port .pw { min-height: 12px; }
+.size-wide .panel.gw .port .pw { height: 13px; line-height: 13px; }
 .size-wide .panel.gw ~ .group { padding: 2px 8px 6px; }
 .size-wide .panel.gw ~ .group .ghead { padding: 3px 0; }
 .size-wide .panel.gw ~ .group .row { min-height: 30px; padding: 2px 8px; }

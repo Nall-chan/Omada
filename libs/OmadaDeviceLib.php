@@ -148,6 +148,12 @@ namespace Omada\Device
         /** PoE-Neustart (Recovery) von Ports, Body {"ports": [1, 2]}; laut Doku auch für Agile Series Switches. */
         public const PoeRecoveryPath = 'switches/%s/multi-ports/poe-recovery';
 
+        /** Ports aller Switches der Site mit Geschwindigkeit, Duplex, Anschlussart und LAG (seitenweise, auch Agile Series). */
+        public const PortOverviewPath = 'switches/ports/overview?page=%d&pageSize=%d';
+
+        /** Ports je Seite der Port-Übersicht (Grenze der API 1000, kleiner wegen der Größe der Antwort). */
+        public const PortOverviewPageSize = 500;
+
         /** Topologie der Site (api-version v2) zur Erkennung des Controller-Ports. */
         public const TopologyPath = 'topology';
     }
@@ -732,13 +738,14 @@ namespace Omada\Device
          *
          * @param int[] $PoePorts nur diese Ports bekommen einen Schalter
          *
-         * @return array ['Values' => Werte wie SwitchValues, 'Profiles' => Port => profileId, 'Names' => Port => Name]
+         * @return array ['Values' => Werte wie SwitchValues, 'Profiles' => Port => profileId, 'Names' => Port => Name, 'Lag' => Ports in einem LAG]
          */
         public static function PortConfig(array $Info, array $PoePorts): array
         {
             $Values = [];
             $Profiles = [];
             $Names = [];
+            $Lag = [];
             foreach ($Info['portList'] ?? [] as $Port) {
                 if (!is_numeric($Port['port'] ?? null)) {
                     continue;
@@ -753,12 +760,78 @@ namespace Omada\Device
                 if (in_array($Number, $PoePorts, true) && is_numeric($Port['poeMode'] ?? null)) {
                     self::Add($Values, Variables::PortPoeEnable, $Number, ((int) $Port['poeMode']) === 1, 'bool');
                 }
+                if ($Port['lagPort'] ?? false) {
+                    $Lag[] = $Number;
+                }
                 // status laut Doku nur gültig, wenn der Port nicht in einem LAG ist (0 = aus, 1 = an)
                 if (is_numeric($Port['status'] ?? null) && !($Port['lagPort'] ?? false)) {
                     self::Add($Values, Variables::PortEnable, $Number, ((int) $Port['status']) === 1, 'bool');
                 }
             }
-            return ['Values' => $Values, 'Profiles' => $Profiles, 'Names' => $Names];
+            return ['Values' => $Values, 'Profiles' => $Profiles, 'Names' => $Names, 'Lag' => $Lag];
+        }
+
+        /**
+         * Geschwindigkeit, Duplex, Anschlussart und LAG je Port eines Switches (GET switches/ports/overview, alle Switches der Site).
+         * Geschwindigkeit, Duplex und Anschlussart live am ES206GP geprüft (2026-12-14). Ein Port ohne Link meldet linkSpeed 1 und duplex 1,
+         * die Werte gelten daher nur bei linkStatus 1. LAG (lagSetting: id bzw. lagId, ports, lagType) nur nach Doku, ohne Testgerät.
+         *
+         * @param array $Ports Einträge der Übersicht (data)
+         * @param string $Mac  MAC des Switches (AA-BB-CC-DD-EE-FF)
+         *
+         * @return array Port => [speed (Mbit/s oder null), duplex (1 halb, 2 voll oder null), phys (0 RJ45, 1 SFP, 3 Combo oder null),
+         *               lag (Nummer oder null), lagPorts (Mitglieder), lagType (1 statisch, 2–4 LACP oder null)]
+         */
+        public static function SwitchPortInfo(array $Ports, string $Mac): array
+        {
+            $List = [];
+            $Members = [];
+            foreach ($Ports as $Port) {
+                if (!is_array($Port) || !is_numeric($Port['port'] ?? null) || (strtoupper((string) ($Port['switchMac'] ?? '')) !== $Mac)) {
+                    continue;
+                }
+                $Number = (int) $Port['port'];
+                $Status = is_array($Port['portStatus'] ?? null) ? $Port['portStatus'] : [];
+                $Link = ((int) ($Status['linkStatus'] ?? 0)) === 1;
+                $Setting = is_array($Port['lagSetting'] ?? null) ? $Port['lagSetting'] : [];
+                $Lag = (int) ($Setting['id'] ?? ($Setting['lagId'] ?? 0));
+                $List[$Number] = [
+                    'speed'    => $Link ? (\Omada\Api\Protocol::LinkSpeeds[(int) ($Status['linkSpeed'] ?? 0)] ?? null) : null,
+                    'duplex'   => $Link && in_array((int) ($Status['duplex'] ?? 0), [1, 2], true) ? (int) $Status['duplex'] : null,
+                    'phys'     => [1 => 0, 2 => 3, 3 => 1][(int) ($Port['type'] ?? 0)] ?? null,
+                    'lag'      => ($Lag > 0) ? $Lag : null,
+                    'lagPorts' => [],
+                    'lagType'  => (($Lag > 0) && is_numeric($Setting['lagType'] ?? null)) ? (int) $Setting['lagType'] : null
+                ];
+                if ($Lag > 0) {
+                    $Listed = array_map('intval', array_filter(is_array($Setting['ports'] ?? null) ? $Setting['ports'] : [], 'is_numeric'));
+                    $Members[$Lag] = array_merge($Members[$Lag] ?? [], [$Number], $Listed);
+                }
+            }
+            foreach ($List as $Number => $Port) {
+                if ($Port['lag'] !== null) {
+                    $Unique = array_values(array_unique($Members[$Port['lag']]));
+                    sort($Unique);
+                    $List[$Number]['lagPorts'] = $Unique;
+                }
+            }
+            return $List;
+        }
+
+        /**
+         * Prüft, ob sich der Link eines bekannten Ports geändert hat (dann ist die Geschwindigkeit veraltet).
+         *
+         * @param array $Old Port => [link, …] vor der Aktualisierung
+         * @param array $New Port => [link, …] danach
+         */
+        public static function LinkChanged(array $Old, array $New): bool
+        {
+            foreach ($New as $Port => $Values) {
+                if (isset($Old[$Port]['link'], $Values['link']) && ($Old[$Port]['link'] !== $Values['link'])) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /**
@@ -1090,7 +1163,6 @@ namespace Omada\Device
          */
         public static function GatewayPortList(array $Ports, array $Details, array $Info, array $Wan, array $IspLoad, string $Mac): array
         {
-            $Speeds = [1 => 10, 2 => 100, 3 => 1000, 4 => 2500, 5 => 10000, 6 => 5000];
             $Detail = self::ByPort($Details['portDetails'] ?? []);
             $Config = self::ByPort($Info['portConfigs'] ?? []);
             $WanPorts = self::ByPort($Wan);
@@ -1132,7 +1204,7 @@ namespace Omada\Device
                     'kind'    => $Kind,
                     'phys'    => (int) ($Port['physicalType'] ?? 0),
                     'link'    => $Link,
-                    'speed'   => $Link ? ($Speeds[(int) ($D['speed'] ?? 0)] ?? null) : null,
+                    'speed'   => $Link ? (\Omada\Api\Protocol::LinkSpeeds[(int) ($D['speed'] ?? 0)] ?? null) : null,
                     'duplex'  => is_numeric($D['duplex'] ?? null) ? (int) $D['duplex'] : null,
                     'enable'  => ($Kind !== 'usb') && is_numeric($Config[$Number]['status'] ?? null) ? ((int) $Config[$Number]['status'] === 1) : null,
                     'poe'     => (((int) ($W['poe'] ?? 0)) === 1) || (((int) ($Config[$Number]['poeMode'] ?? 0)) === 1),

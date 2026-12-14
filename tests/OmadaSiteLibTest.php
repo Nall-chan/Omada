@@ -171,7 +171,7 @@ class OmadaSiteLibTest extends TestCase
         $this->assertSame('', $Topology['nodes'][1]['model']);
         $this->assertNull($Topology['nodes'][1]['status']);
         $this->assertSame(1, $Topology['nodes'][0]['status']);
-        $this->assertSame(['port' => 4, 'speed' => '1G', 'channels' => [6, 100]], array_intersect_key($Topology['nodes'][2], array_flip(['port', 'speed', 'channels'])));
+        $this->assertSame(['port' => 4, 'speed' => 1000, 'channels' => [6, 100]], array_intersect_key($Topology['nodes'][2], array_flip(['port', 'speed', 'channels'])));
         // Kante zu unbekanntem Gerät entfällt, Mesh-Verbindung markiert
         $this->assertSame([
             ['A8-29-48-00-00-01', 'B8-83-03-00-00-02', false],

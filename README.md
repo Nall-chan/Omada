@@ -52,7 +52,7 @@ Anbindung eines TP-Link Omada Software Defined Networking (SDN) Controllers an S
 - Eigene Aktionen für Ereignisse, Ablaufpläne und den Skript-Editor (Neustart, Ortung, LED, Firmware, Ports, PoE, Clients, SSID).
 - Testdaten: anonymisierte Rohdaten je Gerät als Datei, z. B. für Fehlermeldungen im Forum.
 - Access Points: Zustand, Health-Wert, Auslastung, Clients und Datenraten je Band, LED, Ortung, Neustart.
-- Switches: Zustand, Health-Wert, Link und PoE je Port, Ports und PoE schalten, LED, Ortung, Neustart.
+- Switches: Zustand, Health-Wert, Link, Geschwindigkeit, LAG und PoE je Port, Ports und PoE schalten, LED, Ortung, Neustart.
 - Gateways: Zustand, Temperatur, Health-Wert, öffentliche IP, je WAN-Port Verbindung, Internetzugang, Raten, Auslastung, Latenz und Paketverlust, je Port Art, Link, Geschwindigkeit und angeschlossenes Omada-Gerät, Ports, PoE und Internetverbindung schalten.
 - Clients: Anzahl der Clients, Anwesenheit ausgewählter Clients, Clients sperren, entsperren und neu verbinden.
 - Eigene Kacheln für die Kachel-Visualisierung: Topologie der Site, Switch- und Gateway-Frontpanel, Access Point und Client-Liste.
@@ -140,6 +140,15 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 | Omada Clients             | Gerät        | {22C955CC-6574-4837-9689-875E2DC0DB8E} |
 
 ### 2. Changelog
+
+Version 0.98:
+
+- Omada Switch, Omada Agile Series Switch: Die Kachel zeigt je Port die Geschwindigkeit und die Anschlussart (RJ45, SFP, Combo) und kennzeichnet Ports in einem LAG, mit Nummer und zugehörigen Ports. Die LAG-Nummer ist nach der Herstellerdoku umgesetzt, noch nicht an einem Switch mit LAG geprüft.
+- Omada Switch, Omada Agile Series Switch, Omada Gateway: Einheitliche Farben der Ports in der Kachel: grün = verbunden, gelb = verbunden mit 10/100 Mbit/s oder Halbduplex, rot = WAN-Port ohne Internet, grau = keine Verbindung. Deaktivierte Ports sind abgeblendet statt rot. Das Schild `LAN` am Gateway entfällt, Schilder gibt es nur noch für WAN, LAG, SFP, SFP+, Combo und USB.
+- Omada Switch, Omada Agile Series Switch, Omada Gateway: Details des Ports als Tooltip, wenn die Maus über dem Port steht.
+- Omada Switch, Omada Agile Series Switch: Die Portliste der Kachel zeigt nur noch verbundene und deaktivierte Ports.
+- Omada Site: Geschwindigkeiten in der Topologie in der Schreibweise der Sprache (`2,5G`) und auch für 5, 25 und 100 Gbit/s.
+- Testdaten sammeln: Bei Switches zusätzlich mit Geschwindigkeit, Anschlussart und LAG der Ports.
 
 Version 0.97:
 
