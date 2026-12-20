@@ -161,7 +161,7 @@ Version 0.99:
 
 **Fehlerbehebungen**
 
-- Statusvariablen mit Intervallen oder Auswahlwerten (Zustand der Geräte, Warnzähler und Gesundheitswerte der Site, Link, LED, Anwesenheit) wurden unter Symcon 9.1 auf Linux (z. B. Docker) nicht angelegt. Im Log stand bei jedem Abruf `Cannot auto-convert value for parameter PresentationOptional (Type is not supported)` und `Objekt mit Ident … wurde nicht gefunden`.
+- Statusvariablen mit Intervallen oder Auswahlwerten (Zustand der Geräte, Warnzähler und Gesundheitswerte der Site, Link, LED, Anwesenheit) wurden unter Symcon 9.1 nicht angelegt. Im Log stand bei jedem Abruf `Cannot auto-convert value for parameter PresentationOptional (Type is not supported)` und `Objekt mit Ident … wurde nicht gefunden`.
 
 Version 0.98:
 
