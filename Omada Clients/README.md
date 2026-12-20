@@ -260,6 +260,20 @@ Beispiel:
 OMADA_UpdateBlockedClients(12345);
 ```
 
+### Testdaten sammeln
+
+```php
+string OMADA_CollectTestData(integer $InstanzID);
+```
+
+Sammelt die Rohdaten der Client-Abfragen (verbundene, alle bekannten und gesperrte Clients, je Liste die ersten 50) und liefert sie anonymisiert als JSON in Form einer Data-URL (`data:application/json;base64,…`), zusammen mit der Symcon-Version. MAC-Adressen und öffentliche IP-Adressen werden durch Platzhalter ersetzt; Adressen im LAN und die Namen der Clients bleiben erhalten. Fehler einzelner Abfragen stehen mit im Ergebnis. Der Knopf `Testdaten sammeln` auf der Konfigurationsseite bietet die Datei zum Download an.
+
+Beispiel:
+
+```php
+echo OMADA_CollectTestData(12345);
+```
+
 ## 8. Aktionen
 
 **Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**

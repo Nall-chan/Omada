@@ -45,7 +45,7 @@ namespace Omada
         {
             foreach ($Values as $Ident => $Entry) {
                 [$Template, $Argument, $Value] = $Entry;
-                if (!@$this->GetIDForIdent($Ident)) {
+                if (!$this->FindIDForIdent($Ident)) {
                     $this->RegisterDefinedVariable($Template, $Argument, $Entry[3] ?? null, $Entry[4] ?? null);
                 } elseif ($this->SkipValue($Ident, $Value)) {
                     continue;
@@ -88,17 +88,25 @@ namespace Omada
         }
 
         /**
-         * Übersetzt Beschriftungen in OPTIONS und INTERVALS und kodiert die Listen als JSON.
+         * Übersetzt alle angezeigten Texte (Präfix, Suffix, Beschriftungen in OPTIONS und INTERVALS)
+         * und kodiert die Listen als JSON. Einheiten ohne Eintrag in der locale.json bleiben unverändert.
          */
         private function TranslatePresentation(array $Presentation): array
         {
-            foreach (['OPTIONS' => 'Caption', 'INTERVALS' => 'ConstantValue'] as $List => $Field) {
+            foreach (PresentationTexts::Parameters as $Parameter) {
+                if (is_string($Presentation[$Parameter] ?? null) && ($Presentation[$Parameter] !== '')) {
+                    $Presentation[$Parameter] = $this->Translate($Presentation[$Parameter]);
+                }
+            }
+            foreach (PresentationTexts::ListFields as $List => $Fields) {
                 if (!isset($Presentation[$List])) {
                     continue;
                 }
                 foreach ($Presentation[$List] as &$Entry) {
-                    if (isset($Entry[$Field])) {
-                        $Entry[$Field] = $this->Translate($Entry[$Field]);
+                    foreach ($Fields as $Field) {
+                        if (is_string($Entry[$Field] ?? null) && ($Entry[$Field] !== '')) {
+                            $Entry[$Field] = $this->Translate($Entry[$Field]);
+                        }
                     }
                 }
                 unset($Entry);
@@ -106,5 +114,24 @@ namespace Omada
             }
             return $Presentation;
         }
+    }
+
+    /**
+     * Angezeigte Texte einer Darstellung, die übersetzt werden.
+     */
+    class PresentationTexts
+    {
+        /**
+         * Parameter der Darstellung mit Text.
+         */
+        public const Parameters = ['PREFIX', 'SUFFIX'];
+
+        /**
+         * Felder mit Text je Liste (OPTIONS, INTERVALS).
+         */
+        public const ListFields = [
+            'OPTIONS'   => ['Caption'],
+            'INTERVALS' => ['ConstantValue', 'PrefixValue', 'SuffixValue']
+        ];
     }
 }

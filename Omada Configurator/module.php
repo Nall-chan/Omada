@@ -7,6 +7,7 @@ eval('declare(strict_types=1);namespace OmadaConfigurator {?>' . file_get_conten
 
 require_once dirname(__DIR__) . '/libs/OmadaLib.php';
 
+use Omada\Api\Protocol;
 use Omada\Flow;
 use Omada\GUID;
 use Omada\HTTP;
@@ -16,6 +17,8 @@ use Omada\HTTP;
  * und ordnet vorhandene Instanzen derselben Omada IO zu.
  *
  * @method bool SendDebug(string $Message, mixed $Data, int $Format)
+ *
+ * @property int $SummaryParent Omada IO, deren Einstellungen für die Zusammenfassung beobachtet werden
  *
  * @author        Michael Tröger <nall4chan@gmail.com>
  * @copyright     2024-2026 Michael Tröger
@@ -37,7 +40,22 @@ class OmadaConfigurator extends IPSModuleStrict
     /**
      * Anzeigenamen der Gerätetypen aus der Geräteliste.
      */
+    /**
+     * Einmal-Timer und Ident für das erneute Lesen des Hosts der IO (Zusammenfassung).
+     */
+    private const SummaryTimer = 'UpdateSummary';
+
     private const DeviceTypes = ['ap' => 'Access point', 'switch' => 'Switch', 'gateway' => 'Gateway', 'olt' => 'OLT'];
+
+    /**
+     * Interne Funktion des SDK.
+     */
+    public function Create(): void
+    {
+        //Never delete this line!
+        parent::Create();
+        $this->SummaryParent = 0;
+    }
 
     /**
      * Interne Funktion des SDK.
@@ -48,6 +66,46 @@ class OmadaConfigurator extends IPSModuleStrict
         parent::ApplyChanges();
         // Polling-Daten der IO nicht empfangen.
         $this->SetReceiveDataFilter('.*"Type":"__none__".*');
+        // Zusammenfassung zeigt den Host der verbundenen Omada IO.
+        $this->RegisterMessage(0, IPS_KERNELSTARTED);
+        $this->RegisterMessage($this->InstanceID, FM_CONNECT);
+        $this->RegisterMessage($this->InstanceID, FM_DISCONNECT);
+        if (IPS_GetKernelRunlevel() != KR_READY) {
+            return;
+        }
+        $this->UpdateSummary();
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     */
+    public function RequestAction(string $Ident, mixed $Value): void
+    {
+        if ($Ident === self::SummaryTimer) {
+            $this->UpdateSummary();
+            return;
+        }
+        echo $this->Translate('Invalid Ident') . PHP_EOL;
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     */
+    public function MessageSink(int $TimeStamp, int $SenderID, int $Message, array $Data): void
+    {
+        // FM_CONNECT trifft schon beim Start ein, die IO ist dann noch nicht lesbar.
+        if (($Message !== IPS_KERNELSTARTED) && (IPS_GetKernelRunlevel() != KR_READY)) {
+            return;
+        }
+        switch ($Message) {
+            case IPS_KERNELSTARTED:
+            case FM_CONNECT:
+            case FM_DISCONNECT:
+            case IM_CHANGESETTINGS:
+            case IM_CHANGESTATUS:
+                $this->UpdateSummary();
+                break;
+        }
     }
 
     /**
@@ -139,6 +197,40 @@ class OmadaConfigurator extends IPSModuleStrict
         }
         $Form['actions'][0]['values'] = $Values;
         return json_encode($Form);
+    }
+
+    /**
+     * Zeigt den Host der verbundenen Omada IO in der Zusammenfassung und beobachtet deren Einstellungen und Status.
+     * Solange die IO noch erstellt wird (z. B. beim Neuladen des Moduls), ist sie nicht lesbar; dann folgt IM_CHANGESTATUS.
+     */
+    private function UpdateSummary(): void
+    {
+        $ParentId = IPS_GetInstance($this->InstanceID)['ConnectionID'];
+        if ($this->SummaryParent !== $ParentId) {
+            if ($this->SummaryParent > 0) {
+                $this->UnregisterMessage($this->SummaryParent, IM_CHANGESETTINGS);
+                $this->UnregisterMessage($this->SummaryParent, IM_CHANGESTATUS);
+            }
+            if ($ParentId > 0) {
+                $this->RegisterMessage($ParentId, IM_CHANGESETTINGS);
+                $this->RegisterMessage($ParentId, IM_CHANGESTATUS);
+            }
+            $this->SummaryParent = $ParentId;
+        }
+        if ($ParentId === 0) {
+            $this->SetSummary('');
+            return;
+        }
+        if (IPS_GetInstance($ParentId)['InstanceStatus'] === IS_CREATING) {
+            return;
+        }
+        // Beim Neuladen des Moduls ist die IO kurzzeitig nicht lesbar (auch mit unverändertem Status): später erneut versuchen.
+        $Host = @IPS_GetProperty($ParentId, \Omada\IO\Property::Host);
+        if (!is_string($Host)) {
+            $this->RegisterOnceTimer(self::SummaryTimer, 'IPS_RequestAction($_IPS["TARGET"], "' . self::SummaryTimer . '", true);');
+            return;
+        }
+        $this->SetSummary(Protocol::NormalizeHost($Host));
     }
 
     /**

@@ -256,6 +256,27 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertSame([], DeviceData::GatewayPortList([], $Details, $Info, $Wan, $Load, 'AA-BB-CC-00-00-01'));
     }
 
+    public function testGatewayPortListWithoutPortDetails(): void
+    {
+        // Ältere Gateway-Firmware ohne port-details (-1600, Werte erfunden): WAN aus wan-status, LAN unbekannt
+        $Ports = [
+            ['port' => 1, 'name' => 'SFP+ WAN1', 'type' => 3, 'physicalType' => 2, 'mode' => -1],
+            ['port' => 4, 'name' => 'WAN/LAN4', 'type' => 1, 'physicalType' => 0, 'mode' => 0],
+            ['port' => 5, 'name' => 'WAN/LAN5', 'type' => 1, 'physicalType' => 0, 'mode' => 1]
+        ];
+        $Wan = [['port' => 4, 'status' => 1, 'internetState' => 1, 'speed' => 3, 'duplex' => 2, 'ip' => '203.0.113.3']];
+        $List = DeviceData::GatewayPortList($Ports, null, [], $Wan, [], 'AA-BB-CC-DD-EE-FF');
+        $ByPort = array_column($List, null, 'port');
+        $this->assertTrue($ByPort[4]['link']);
+        $this->assertSame(1000, $ByPort[4]['speed']);
+        $this->assertSame(2, $ByPort[4]['duplex']);
+        $this->assertNull($ByPort[5]['link']);
+        $this->assertNull($ByPort[5]['speed']);
+        // Unbekannter Link legt keine Link-Variable an
+        $Values = DeviceData::GatewayPortValues($List, [Property::PortLink => true]);
+        $this->assertSame([], $Values);
+    }
+
     public function testPortTileTexts(): void
     {
         // Jeder Text der Kachel-Skripte (Modul und gemeinsame Port-Anzeige) steht in TileTexts des Moduls und ist übersetzt
@@ -307,6 +328,26 @@ class OmadaDeviceLibTest extends TestCase
         // Fehlende Angaben bleiben unbekannt
         $this->assertSame([null, null, null], [$Info[11]['speed'], $Info[11]['duplex'], $Info[11]['phys']]);
         $this->assertSame([], DeviceData::SwitchPortInfo([], $Mac));
+    }
+
+    public function testSwitchPortInfoRealLag(): void
+    {
+        // Werte wie vom TL-SG3210XHP-M2 gemeldet: 2,5G-Port, Port ohne Link, LAG aus zwei SFP+-Ports; dazu 10M Halbduplex vom SG3452X
+        $Mac = '02-00-00-00-00-01';
+        $Lag = ['id' => 1, 'lagId' => 1, 'ports' => [9, 10], 'lagType' => 4];
+        $Info = DeviceData::SwitchPortInfo([
+            ['port' => 1, 'switchMac' => $Mac, 'type' => 1, 'portStatus' => ['linkStatus' => 1, 'linkSpeed' => 4, 'duplex' => 2]],
+            ['port' => 7, 'switchMac' => $Mac, 'type' => 1, 'portStatus' => ['linkStatus' => 1, 'linkSpeed' => 1, 'duplex' => 1]],
+            ['port' => 8, 'switchMac' => $Mac, 'type' => 1, 'portStatus' => ['linkStatus' => 0, 'linkSpeed' => 0, 'duplex' => 0]],
+            ['port' => 9, 'switchMac' => $Mac, 'type' => 3, 'portStatus' => ['linkStatus' => 1, 'linkSpeed' => 5, 'duplex' => 2], 'lagSetting' => $Lag],
+            ['port' => 10, 'switchMac' => $Mac, 'type' => 3, 'portStatus' => ['linkStatus' => 1, 'linkSpeed' => 5, 'duplex' => 2], 'lagSetting' => $Lag]
+        ], $Mac);
+        $this->assertSame(2500, $Info[1]['speed']);
+        $this->assertSame([10, 1], [$Info[7]['speed'], $Info[7]['duplex']]);
+        $this->assertSame([null, null], [$Info[8]['speed'], $Info[8]['duplex']]);
+        foreach ([9, 10] as $Port) {
+            $this->assertSame(['speed' => 10000, 'duplex' => 2, 'phys' => 1, 'lag' => 1, 'lagPorts' => [9, 10], 'lagType' => 4], $Info[$Port]);
+        }
     }
 
     public function testLinkChanged(): void
@@ -565,6 +606,7 @@ class OmadaDeviceLibTest extends TestCase
         $Group = $Known[$Presentation['PRESENTATION']]['types']['0'];
         foreach (json_decode($Presentation['OPTIONS'], true) as $Entry) {
             $this->assertSame([], array_diff(array_keys($Entry), $Group['OPTIONS']));
+            $this->assertSame([], array_diff($Group['OPTIONS'], array_keys($Entry)));
         }
         $Locale = json_decode(file_get_contents(__DIR__ . '/../Omada Clients/locale.json'), true)['translations']['de'];
         foreach (['Absent', 'Present', 'Wireless', 'Wired', 'Offline', 'Not known to the controller'] as $Text) {
@@ -612,6 +654,10 @@ class OmadaDeviceLibTest extends TestCase
                     $this->assertIsArray($Group[$Parameter], $Ident . ': ' . $Parameter . ' is no list');
                     foreach ($Value as $Entry) {
                         $this->assertSame([], array_diff(array_keys($Entry), $Group[$Parameter]), $Ident . ': unknown field in ' . $Parameter);
+                        if (in_array($Parameter, ['INTERVALS', 'OPTIONS'], true)) {
+                            // Intervalle und Optionen immer vollständig (ältere Kernel füllen fehlende Felder ggf. nicht auf).
+                            $this->assertSame([], array_diff($Group[$Parameter], array_keys($Entry)), $Ident . ': missing field in ' . $Parameter);
+                        }
                     }
                 }
             }

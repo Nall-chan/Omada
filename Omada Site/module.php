@@ -40,6 +40,7 @@ use Omada\Site\Variables;
  */
 class OmadaSite extends IPSModuleStrict
 {
+    use \Omada\FindIdent;
     use \OmadaSite\BufferHelper;
     use \OmadaSite\DebugHelper;
     use \OmadaSite\InstanceStatus {
@@ -178,24 +179,24 @@ class OmadaSite extends IPSModuleStrict
             return false;
         }
         $Base = 'sites/' . $SiteId . '/';
-        $Now = time();
+        $Paths = $this->SiteRequests($Base);
         $Requests = [
-            [HTTP::GET, $Base . Api::Overview, '', fn ($Result) => SiteData::OverviewValues($Result)],
+            [...$Paths['overview'], fn ($Result) => SiteData::OverviewValues($Result)],
             // Ungelöste Alarme zuerst: ihre IDs werden aus der 24-h-Liste herausgenommen.
-            [HTTP::GET, $Base . Api::Alerts . '?page=1&pageSize=' . Api::AlertListSize . '&filters.resolved=false&filters.timeStart=' . (($Now - Api::UnresolvedPeriod) * 1000) . '&filters.timeEnd=' . ($Now * 1000), '', function ($Result)
+            [...$Paths['alertsOpen'], function ($Result)
             {
                 $this->AlertList = ['open' => SiteData::AlertList($Result['data'] ?? [], $this->BufferArray('Names')), 'recent' => []];
                 return SiteData::UnresolvedValues($Result);
             }],
-            [HTTP::GET, $Base . Api::Alerts . '?page=1&pageSize=' . Api::AlertListSize . '&filters.timeStart=' . (($Now - Api::AlertPeriod) * 1000) . '&filters.timeEnd=' . ($Now * 1000), '', function ($Result)
+            [...$Paths['alerts'], function ($Result)
             {
                 $List = $this->BufferArray('AlertList');
                 $List['recent'] = SiteData::AlertList($Result['data'] ?? [], $this->BufferArray('Names'), array_column($List['open'] ?? [], 'id'));
                 $this->AlertList = $List;
                 return SiteData::AlertValues($Result, $this->BufferArray('Names'));
             }],
-            [HTTP::GET, $Base . Api::Ssids . '?page=1&pageSize=' . self::SsidPageSize, 'v2', fn ($Result) => SiteData::SsidValues($Result['data'] ?? [])],
-            [HTTP::GET, $Base . Api::Topology, 'v2', function ($Result) use ($Base)
+            [...$Paths['ssids'], fn ($Result) => SiteData::SsidValues($Result['data'] ?? [])],
+            [...$Paths['topology'], function ($Result) use ($Base)
             {
                 $this->Topology = SiteData::MergeDevices(SiteData::Topology($Result, []), $this->BufferArray('Devices'));
                 $this->RefreshTopologyIfIncomplete($Base, $Result);
@@ -215,6 +216,31 @@ class OmadaSite extends IPSModuleStrict
         $this->UpdateHealth($Base);
         $this->PushTile();
         return true;
+    }
+
+    /**
+     * Sammelt die Rohdaten aller Abfragen der Site (anonymisiert) für die Fehlersuche.
+     *
+     * @return string|false Data-URL (application/json, Base64), false ohne Site-ID
+     */
+    public function CollectTestData(): string|false
+    {
+        $SiteId = $this->ReadPropertyString(Property::SiteId);
+        if ($SiteId === '') {
+            echo $this->Translate('Site ID is required.') . PHP_EOL;
+            return false;
+        }
+        $Base = 'sites/' . $SiteId . '/';
+        $Data = ['module' => static::class, 'created' => date('c'), 'symcon' => IPS_GetKernelVersion() . ' (' . IPS_GetKernelPlatform() . ')'];
+        $Requests = $this->SiteRequests($Base);
+        $Requests['health'] = [HTTP::POST, $Base . Api::ReportCards, '', $this->HealthBody()];
+        foreach ($Requests as $Label => $Request) {
+            [$Method, $Path, $ApiVersion] = $Request;
+            $Response = $this->RequestToIOSilent($Method, $Path, $Request[3] ?? null, $ApiVersion);
+            $Data[$Label] = array_key_exists(Flow::Error, $Response) ? ['error' => $Response[Flow::Error]] : ($Response[Flow::Result] ?? null);
+        }
+        $Map = [];
+        return 'data:application/json;base64,' . base64_encode((string) json_encode(\Omada\Api\Protocol::Anonymize($Data, $Map), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     /**
@@ -238,7 +264,7 @@ class OmadaSite extends IPSModuleStrict
             return false;
         }
         $Ident = sprintf(Variables::Ssid, $SsidId);
-        if (@$this->GetIDForIdent($Ident)) {
+        if ($this->FindIDForIdent($Ident)) {
             $this->SetValue($Ident, $Enable);
         }
         $this->PushTile();
@@ -316,6 +342,33 @@ class OmadaSite extends IPSModuleStrict
     }
 
     /**
+     * Abfragen der Site je Bezeichnung: [Methode, Pfad, API-Version].
+     */
+    private function SiteRequests(string $Base): array
+    {
+        $Now = time();
+        return [
+            'overview'   => [HTTP::GET, $Base . Api::Overview, ''],
+            'alertsOpen' => [HTTP::GET, $Base . Api::Alerts . '?page=1&pageSize=' . Api::AlertListSize . '&filters.resolved=false&filters.timeStart=' . (($Now - Api::UnresolvedPeriod) * 1000) . '&filters.timeEnd=' . ($Now * 1000), ''],
+            'alerts'     => [HTTP::GET, $Base . Api::Alerts . '?page=1&pageSize=' . Api::AlertListSize . '&filters.timeStart=' . (($Now - Api::AlertPeriod) * 1000) . '&filters.timeEnd=' . ($Now * 1000), ''],
+            'ssids'      => [HTTP::GET, $Base . Api::Ssids . '?page=1&pageSize=' . self::SsidPageSize, 'v2'],
+            'topology'   => [HTTP::GET, $Base . Api::Topology, 'v2']
+        ];
+    }
+
+    /**
+     * Anfrage des Berichts mit dem Gesundheitsfaktor (letzte 24 h).
+     */
+    private function HealthBody(): array
+    {
+        return [
+            'start' => time() - Api::HealthPeriod,
+            'end'   => time(),
+            'cards' => [['type' => 'overviewSummary']]
+        ];
+    }
+
+    /**
      * Gesundheitsfaktoren der Site (höchstens alle 5 Minuten, optionale Zusatzabfrage: Fehler nur im Debug).
      */
     private function UpdateHealth(string $Base): void
@@ -324,11 +377,7 @@ class OmadaSite extends IPSModuleStrict
             return;
         }
         $this->HealthTime = time();
-        $Response = $this->RequestToIOSilent(HTTP::POST, $Base . Api::ReportCards, [
-            'start' => time() - Api::HealthPeriod,
-            'end'   => time(),
-            'cards' => [['type' => 'overviewSummary']]
-        ]);
+        $Response = $this->RequestToIOSilent(HTTP::POST, $Base . Api::ReportCards, $this->HealthBody());
         if (!isset($Response[Flow::Result]) || !is_array($Response[Flow::Result])) {
             $this->SendDebug('Health', $Response[Flow::Error] ?? 'no data', 0);
             return;

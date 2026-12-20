@@ -101,6 +101,8 @@
             "Port inactive": "Port deaktiviert",
             "Link": "Verbindung",
             "No link": "Keine Verbindung",
+            "Unknown": "Unbekannt",
+            "Link state not available": "Verbindungsstatus nicht verfügbar",
             "Speed": "Geschwindigkeit",
             "half duplex": "Halbduplex",
             "Device": "Gerät",

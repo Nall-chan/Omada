@@ -35,7 +35,7 @@ class OmadaGateway extends \Omada\OmadaDevice
     use \Omada\Tile;
 
     /** Texte des Kachel-Skripts (libs/tile/gateway.js). */
-    private const TileTexts = ['WAN', 'LAN', 'USB', 'Combo', 'LAG', 'Ports %s', 'Static', 'PoE', 'Port %d', 'Type', 'Port active', 'Port inactive', 'Off', 'On', 'Link', 'Connected', 'No link', 'Speed', 'half duplex', 'Device', 'Description', 'Internet', 'Online', 'Offline', 'IP address', 'Download', 'Upload', 'PoE on', 'PoE off', 'Reboot the gateway? The internet connection is interrupted.', 'Reboot', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'No port data yet', 'WAN online', 'Ports up', 'CPU', 'Memory', 'Disable port', 'Enable port', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'Switch PoE off', 'Switch PoE on', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Protected: connection to the controller or entered as protected port', 'Active WAN port: disconnect the internet connection instead', 'Disconnect', 'Connect', 'Disconnect the internet connection at port %d (%s)?', 'Connect the internet connection at port %d (%s)?'];
+    private const TileTexts = ['WAN', 'LAN', 'USB', 'Combo', 'LAG', 'Ports %s', 'Static', 'PoE', 'Port %d', 'Type', 'Port active', 'Port inactive', 'Off', 'On', 'Link', 'Connected', 'No link', 'Unknown', 'Link state not available', 'Speed', 'half duplex', 'Device', 'Description', 'Internet', 'Online', 'Offline', 'IP address', 'Download', 'Upload', 'PoE on', 'PoE off', 'Reboot the gateway? The internet connection is interrupted.', 'Reboot', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'No port data yet', 'WAN online', 'Ports up', 'CPU', 'Memory', 'Disable port', 'Enable port', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'Switch PoE off', 'Switch PoE on', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Protected: connection to the controller or entered as protected port', 'Active WAN port: disconnect the internet connection instead', 'Disconnect', 'Connect', 'Disconnect the internet connection at port %d (%s)?', 'Connect the internet connection at port %d (%s)?'];
 
     /** Port-Variablen des Gateways: Option => Vorlagen (Link nur LAN, Internetverbindung nur WAN). */
     private const PortOptions = [
@@ -408,7 +408,7 @@ class OmadaGateway extends \Omada\OmadaDevice
         }
         $this->PortState = $State;
         $Ident = sprintf($Template, $Port);
-        if (@$this->GetIDForIdent($Ident)) {
+        if ($this->FindIDForIdent($Ident)) {
             $this->SetValue($Ident, $Value);
         }
         $this->PushTile();
@@ -458,12 +458,12 @@ class OmadaGateway extends \Omada\OmadaDevice
                 return;
             }
         }
+        // Ältere Gateway-Firmware kennt port-details nicht (-1600): dann Link der LAN-Ports unbekannt, WAN aus wan-status.
         $Details = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . sprintf(DeviceConfig::GatewayPortDetails, $this->Mac()));
         if (!isset($Details[Flow::Result]) || !is_array($Details[Flow::Result])) {
             $this->SendDebug('Port details', $Details[Flow::Error] ?? 'no data', 0);
-            return;
         }
-        $this->PortState = DeviceData::GatewayPortList($this->PortList, $Details[Flow::Result], $Info, $Wan, $Load, $this->Mac());
+        $this->PortState = DeviceData::GatewayPortList($this->PortList, is_array($Details[Flow::Result] ?? null) ? $Details[Flow::Result] : null, $Info, $Wan, $Load, $this->Mac());
         $this->WriteValues(DeviceData::GatewayPortValues($this->PortState, $this->PortOptionStates()));
     }
 }

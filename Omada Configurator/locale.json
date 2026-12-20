@@ -1,6 +1,7 @@
 {
     "translations": {
         "de": {
+            "Invalid Ident": "Ungültiger Ident",
             "Omada Configurator": "Omada Konfigurator",
             "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:",
             "The configurator is not connected to an Omada IO.": "Der Konfigurator ist mit keiner Omada IO verbunden.",

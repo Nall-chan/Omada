@@ -41,6 +41,7 @@ namespace Omada
      */
     class OmadaDevice extends \IPSModuleStrict
     {
+        use \Omada\FindIdent;
         use \OmadaDevice\BufferHelper;
         use \OmadaDevice\DebugHelper;
         use \OmadaDevice\InstanceStatus {
@@ -93,7 +94,7 @@ namespace Omada
             $this->SetReceiveDataFilter('.*"' . Flow::SiteId . '":"' . preg_quote($SiteId, '/') . '".*');
             $this->RegisterDefinedVariable(Variables::Locate, null);
             // Neue Zustände (Neustart, Update, Einrichtung) auch in vorhandenen Variablen anzeigen.
-            if (@$this->GetIDForIdent(Variables::Status)) {
+            if ($this->FindIDForIdent(Variables::Status)) {
                 $this->RegisterDefinedVariable(Variables::Status, null);
             }
             $this->SetStatus(IS_ACTIVE);
@@ -180,7 +181,7 @@ namespace Omada
             if (!$this->CheckConfiguration()) {
                 return false;
             }
-            $Data = ['module' => static::class, 'created' => date('c')];
+            $Data = ['module' => static::class, 'created' => date('c'), 'symcon' => IPS_GetKernelVersion() . ' (' . IPS_GetKernelPlatform() . ')'];
             $Devices = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . 'devices?page=1&pageSize=1000');
             if (array_key_exists(Flow::Error, $Devices)) {
                 $Data['device'] = ['error' => $Devices[Flow::Error]];
@@ -437,7 +438,7 @@ namespace Omada
          */
         protected function OwnValue(string $Ident): mixed
         {
-            return @$this->GetIDForIdent($Ident) ? $this->GetValue($Ident) : null;
+            return $this->FindIDForIdent($Ident) ? $this->GetValue($Ident) : null;
         }
 
         /**
@@ -567,7 +568,7 @@ namespace Omada
         use Tile;
 
         /** Texte des Kachel-Skripts (libs/tile/switch.js). */
-        private const TileTexts = ['Speed', 'half duplex', 'Type', 'WAN', 'LAN', 'USB', 'Combo', 'LAG', 'Ports %s', 'Static', 'Receive', 'Transmit', 'Port %d', 'Connected', 'Port active', 'Port inactive', 'Disable port', 'Enable port', 'PoE on', 'Switch PoE off', 'Switch PoE on', 'Protected: connection to the controller or entered as protected port', 'Link', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'PoE', 'PoE off', 'Off', 'On', 'Site setting', 'LED', 'Reboot', 'Reboot the switch?', 'No link', 'Ports up', 'CPU', 'Memory', 'Clients', 'No port data yet', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'Ports'];
+        private const TileTexts = ['Speed', 'half duplex', 'Type', 'WAN', 'LAN', 'USB', 'Combo', 'LAG', 'Ports %s', 'Static', 'Receive', 'Transmit', 'Port %d', 'Connected', 'Port active', 'Port inactive', 'Disable port', 'Enable port', 'PoE on', 'Switch PoE off', 'Switch PoE on', 'Protected: connection to the controller or entered as protected port', 'Link', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'PoE', 'PoE off', 'Off', 'On', 'Site setting', 'LED', 'Reboot', 'Reboot the switch?', 'No link', 'Unknown', 'Ports up', 'CPU', 'Memory', 'Clients', 'No port data yet', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'Ports'];
 
         /**
          * Interne Funktion des SDK.
@@ -676,7 +677,7 @@ namespace Omada
                 $Values[sprintf(Variables::PortPoe, $Port)] = 0.0;
             }
             foreach ($Values as $Ident => $Value) {
-                if (@$this->GetIDForIdent($Ident)) {
+                if ($this->FindIDForIdent($Ident)) {
                     $this->SetValue($Ident, $Value);
                 }
             }
@@ -709,7 +710,7 @@ namespace Omada
             $State[$Port]['enable'] = $Enable;
             $this->PortState = $State;
             $Ident = sprintf(Variables::PortEnable, $Port);
-            if (@$this->GetIDForIdent($Ident)) {
+            if ($this->FindIDForIdent($Ident)) {
                 $this->SetValue($Ident, $Enable);
             }
             $this->PushTile();

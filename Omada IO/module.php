@@ -109,13 +109,13 @@ class OmadaIO extends IPSModuleStrict
         $this->SetTimerInterval(Timer::Poll, 0);
         $this->ClearToken();
 
+        // Zusammenfassung zeigt den Host auch bei geschlossener Verbindung.
+        $Host = Protocol::NormalizeHost($this->ReadPropertyString(Property::Host));
+        $this->SetSummary($Host);
         if (!$this->ReadPropertyBoolean(Property::Open)) {
-            $this->SetSummary('');
             $this->SetStatus(IS_INACTIVE);
             return;
         }
-        $Host = Protocol::NormalizeHost($this->ReadPropertyString(Property::Host));
-        $this->SetSummary($Host);
         if (!$this->IsConfigComplete($Host)) {
             $this->SetStatus(self::IS_ConfigIncomplete);
             return;

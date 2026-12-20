@@ -35,8 +35,8 @@
     OT.draw();
   };
 
-  // Schnellfilter (Freitext): Name, MAC, AP/Switch, SSID; nicht gespeichert
-  let search = '';
+  // Schnellfilter (Freitext): Name, MAC, AP/Switch, SSID; für die Sitzung gemerkt (Maximieren lädt die Kachel neu)
+  let search = OT.store.get('search', '');
   const matches = c => {
     if (!search) return true;
     const s = search.toLowerCase();
@@ -48,6 +48,7 @@
     if (!input) return;
     input.addEventListener('input', () => {
       search = input.value;
+      OT.store.set('search', search);
       const pos = input.selectionStart;
       OT.draw();
       const again = document.querySelector('[data-search]');

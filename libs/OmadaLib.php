@@ -78,6 +78,20 @@ namespace Omada
     }
 
     /**
+     * Objekt-ID zu einem Ident ohne Warnung (die SDK-Funktion fehlt in Symcon noch).
+     */
+    trait FindIdent
+    {
+        /**
+         * @return int ID des Objekts, 0 wenn es nicht existiert
+         */
+        protected function FindIDForIdent(string $Ident): int
+        {
+            return (int) @$this->GetIDForIdent($Ident);
+        }
+    }
+
+    /**
      * Gemeinsame Anfrage-Funktion für alle Instanzen unterhalb der Omada IO.
      *
      * Fehler meldet die Funktion per echo an den Aufrufer und gibt false zurück.
@@ -168,7 +182,8 @@ namespace Omada\Api
 
         /**
          * linkSpeed der Open API in Mbit/s (Doku getDeviceList/topology; 5 = 10 Gbit/s am ER8411 bestätigt).
-         * Die Doku von switches/ports/overview nennt abweichend 4 = 10 Gbit/s (vermutlich veraltet, nicht live geprüft).
+         * Die Doku von switches/ports/overview nennt abweichend 4 = 10 Gbit/s. Das ist falsch: Der TL-SG3210XHP-M2 meldet 4 an seinen
+         * 2,5G-Ports und 5 an den SFP+-Ports (Testdaten 2026-12-14).
          */
         public const LinkSpeeds = [1 => 10, 2 => 100, 3 => 1000, 4 => 2500, 5 => 10000, 6 => 5000, 7 => 25000, 8 => 100000];
 
@@ -790,8 +805,8 @@ namespace Omada\Clients
                 'PRESENTATION' => Presentation::ValuePresentation,
                 'ICON'         => 'circle-check',
                 'OPTIONS'      => json_encode([
-                    ['Value' => false, 'Caption' => $Absent, 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Grey, 'ContentColorActive' => false],
-                    ['Value' => true, 'Caption' => $Present, 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                    [...Presentation::Option, 'Value' => false, 'Caption' => $Absent, 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Grey, 'ContentColorActive' => false],
+                    [...Presentation::Option, 'Value' => true, 'Caption' => $Present, 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
                 ])
             ];
         }

@@ -35,6 +35,7 @@ use Omada\HTTP;
  */
 class OmadaClients extends IPSModuleStrict
 {
+    use \Omada\FindIdent;
     use \OmadaClients\BufferHelper;
     use \OmadaClients\InstanceStatus {
         \OmadaClients\InstanceStatus::MessageSink as IOMessageSink;
@@ -48,6 +49,11 @@ class OmadaClients extends IPSModuleStrict
 
     /** Seitengröße der Client-Liste im Formular (Maximum der API). */
     private const PageSize = 1000;
+
+    /**
+     * Einträge je Liste in den Testdaten.
+     */
+    private const TestDataPageSize = 50;
 
     /**
      * Interne Funktion des SDK.
@@ -196,6 +202,36 @@ class OmadaClients extends IPSModuleStrict
     public function ReconnectClient(string $Mac): bool
     {
         return $this->ClientCommand(Api::Reconnect, $Mac);
+    }
+
+    /**
+     * Sammelt die Rohdaten der Client-Abfragen (anonymisiert) für die Fehlersuche.
+     * Je Liste nur die erste Seite mit TestDataPageSize Einträgen.
+     *
+     * @return string|false Data-URL (application/json, Base64), false ohne Site-ID
+     */
+    public function CollectTestData(): string|false
+    {
+        $SiteId = $this->ReadPropertyString(Property::SiteId);
+        if ($SiteId === '') {
+            echo $this->Translate('Site ID is required.') . PHP_EOL;
+            return false;
+        }
+        $Base = 'sites/' . $SiteId . '/' . Api::Clients;
+        $Data = ['module' => static::class, 'created' => date('c'), 'symcon' => IPS_GetKernelVersion() . ' (' . IPS_GetKernelPlatform() . ')'];
+        $Requests = [
+            // Online-Clients wie beim Polling der IO
+            'online'  => [HTTP::GET, $Base . '?page=1&pageSize=' . self::TestDataPageSize, null, ''],
+            // Alle bekannten Clients (Formular) und gesperrte Clients (Kachel)
+            'known'   => [HTTP::POST, $Base, ['page' => 1, 'pageSize' => self::TestDataPageSize, 'scope' => 0], 'v2'],
+            'blocked' => [HTTP::POST, $Base, ['page' => 1, 'pageSize' => self::TestDataPageSize, 'scope' => Api::ScopeBlocked], 'v2']
+        ];
+        foreach ($Requests as $Label => [$Method, $Path, $Body, $ApiVersion]) {
+            $Response = $this->RequestToIOSilent($Method, $Path, $Body, $ApiVersion);
+            $Data[$Label] = array_key_exists(Flow::Error, $Response) ? ['error' => $Response[Flow::Error]] : ($Response[Flow::Result] ?? null);
+        }
+        $Map = [];
+        return 'data:application/json;base64,' . base64_encode((string) json_encode(\Omada\Api\Protocol::Anonymize($Data, $Map), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     /**
@@ -365,7 +401,7 @@ class OmadaClients extends IPSModuleStrict
             [$Connection, $Signal, $Since] = ClientDetails::Idents($Mac);
             $Base = $Position;
             $Position += 3;
-            if (!@$this->GetIDForIdent($Connection)) {
+            if (!$this->FindIDForIdent($Connection)) {
                 continue;
             }
             if (!isset($Details[$Mac])) {
@@ -374,14 +410,14 @@ class OmadaClients extends IPSModuleStrict
             }
             $this->SetValue($Connection, ClientDetails::ConnectionText($Details[$Mac], $this->Translate('Port %d')));
             if ($Details[$Mac]['rssi'] !== null) {
-                if (!@$this->GetIDForIdent($Signal)) {
+                if (!$this->FindIDForIdent($Signal)) {
                     $this->RegisterVariableInteger($Signal, sprintf($this->Translate('%s: signal'), $Name), ['PRESENTATION' => \Omada\Presentation::ValuePresentation, 'ICON' => 'wifi', 'SUFFIX' => ' dBm'], $Base + 1);
                 }
                 $this->SetValue($Signal, $Details[$Mac]['rssi']);
             }
             $New = $Details[$Mac]['since'];
             if ($New !== null) {
-                if (!@$this->GetIDForIdent($Since)) {
+                if (!$this->FindIDForIdent($Since)) {
                     $this->RegisterVariableInteger($Since, sprintf($this->Translate('%s: online since'), $Name), ['PRESENTATION' => \Omada\Presentation::DateTime, 'DATE' => 1, 'MONTH_TEXT' => false, 'DAY_OF_THE_WEEK' => false, 'TIME' => 1], $Base + 2);
                 }
                 if (abs($this->GetValue($Since) - $New) >= ClientDetails::SinceTolerance) {
@@ -397,7 +433,7 @@ class OmadaClients extends IPSModuleStrict
     private function SetPresence(string $Mac, bool $Present): void
     {
         $Ident = Presence::Ident($Mac);
-        if (@$this->GetIDForIdent($Ident)) {
+        if ($this->FindIDForIdent($Ident)) {
             $this->SetValue($Ident, $Present);
         }
     }

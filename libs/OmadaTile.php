@@ -161,7 +161,7 @@ namespace Omada
          */
         protected function TileVariable(string $Ident): ?array
         {
-            $VariableId = @$this->GetIDForIdent($Ident);
+            $VariableId = $this->FindIDForIdent($Ident);
             if (!$VariableId) {
                 return null;
             }

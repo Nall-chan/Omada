@@ -18,6 +18,19 @@
       return;
     }
   } catch (e) { /* ohne Zugriff auf das iframe: nichts tun */ }
+  // Symcon-App (Android): Zoomen mit zwei Fingern abfangen, sonst verschiebt die App den Ausschnitt der Kachel.
+  const noPinch = e => { if (e.touches && e.touches.length > 1) e.preventDefault(); };
+  document.addEventListener('touchstart', noPinch, { passive: false, capture: true });
+  document.addEventListener('touchmove', noPinch, { passive: false, capture: true });
+  // Die App zeigt teils nur einen verschobenen Ausschnitt der Kachel: Inhalt folgt dem sichtbaren Ausschnitt.
+  if (window.visualViewport) {
+    const vv = window.visualViewport;
+    const follow = () => {
+      document.body.style.transform = (vv.offsetLeft || vv.offsetTop) ? 'translate(' + vv.offsetLeft + 'px,' + vv.offsetTop + 'px)' : '';
+    };
+    vv.addEventListener('scroll', follow);
+    vv.addEventListener('resize', follow);
+  }
   const cfg = window.OT_CONFIG || { data: {}, texts: {} };
   const app = document.getElementById('app');
   const OT = window.OT = {
@@ -142,12 +155,39 @@
     }
   } catch (e) { /* ohne Angabe: kein Titel */ }
 
+  // Zustand je Instanz für die Dauer der Sitzung (Suchtext, Scrollposition). Die Visu lädt die Kachel beim
+  // Maximieren und Zurück neu, ohne Speicher ginge der Zustand dabei verloren.
+  OT.store = {
+    key: k => 'omada.' + (cfg.instance || 0) + '.' + k,
+    get: (k, def) => {
+      try {
+        const v = sessionStorage.getItem(OT.store.key(k));
+        return v === null ? def : JSON.parse(v);
+      } catch (e) { return def; }
+    },
+    set: (k, v) => {
+      try { sessionStorage.setItem(OT.store.key(k), JSON.stringify(v)); } catch (e) { /* ohne Speicher */ }
+    }
+  };
+
+  // Scrollposition je Größenstufe merken (kompakt und maximiert zeigen unterschiedliche Listen)
+  const SCROLLERS = '.list, .scroll';
+  let scrollTimer = null;
+  app.addEventListener('scroll', () => {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      OT.store.set('scroll.' + OT.size, Array.from(app.querySelectorAll(SCROLLERS)).map(el => [el.scrollTop, el.scrollLeft]));
+    }, 150);
+  }, true);
+
+  let drawnSize = null;
   OT.draw = () => {
     app.className = 'app size-' + OT.size;
     const keep = Array.from(app.querySelectorAll('.dialog, .notice'));
-    // Scrollposition merken, sonst springt die Kachel bei neuen Daten nach oben
-    const SCROLLERS = '.list, .scroll';
-    const scroll = Array.from(app.querySelectorAll(SCROLLERS)).map(el => [el.scrollTop, el.scrollLeft]);
+    // Scrollposition merken, sonst springt die Kachel bei neuen Daten nach oben; beim ersten Zeichnen bzw.
+    // nach einem Wechsel der Größenstufe aus dem Speicher
+    const scroll = drawnSize === OT.size ? Array.from(app.querySelectorAll(SCROLLERS)).map(el => [el.scrollTop, el.scrollLeft]) : OT.store.get('scroll.' + OT.size, []);
+    drawnSize = OT.size;
     let html = '';
     try {
       html = OT.render(OT.data, OT.size);

@@ -82,7 +82,8 @@ IPS_ApplyChanges(12345);
 
 Die erste Abfrage erfolgt 2 Sekunden nach dem Übernehmen der Einstellungen.
 
-Die Schaltfläche **Jetzt aktualisieren** im Aktionsbereich ruft [`OMADA_UpdateSite`](#7-php-befehlsreferenz) auf.
+Die Schaltfläche **Jetzt aktualisieren** im Aktionsbereich ruft [`OMADA_UpdateSite`](#7-php-befehlsreferenz) auf.  
+Die Schaltfläche **Testdaten sammeln** stellt die anonymisierten Rohdaten der Site als JSON-Datei zum Download bereit, z. B. für Fehlermeldungen im Forum ([`OMADA_CollectTestData`](#7-php-befehlsreferenz)).
 
 **Status der Instanz:**
 
@@ -214,6 +215,18 @@ Beispiel (ID nur als Muster, die echte ID aus dem Ident der Variable übernehmen
 
 ```php
 OMADA_SetSsidEnabled(12345, '0123456789abcdef01234567', false);
+```
+
+```php
+string OMADA_CollectTestData(integer $InstanzID);
+```
+
+Sammelt die Rohdaten aller Abfragen der Site (Übersicht, Alarme, SSIDs, Topologie, Gesundheit) und liefert sie anonymisiert als JSON in Form einer Data-URL (`data:application/json;base64,…`), zusammen mit der Symcon-Version. MAC-Adressen, öffentliche IP-Adressen und IPv6-Adressen, die aus der MAC-Adresse gebildet sind, werden durch Platzhalter ersetzt, Seriennummern und Schlüssel entfernt; Adressen im LAN bleiben erhalten. Fehler einzelner Abfragen stehen mit im Ergebnis. Ohne Site-ID wird eine Fehlermeldung ausgegeben und die Funktion liefert `false`.
+
+Beispiel:
+
+```php
+echo OMADA_CollectTestData(12345);
 ```
 
 ## 8. Aktionen

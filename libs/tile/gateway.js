@@ -17,7 +17,7 @@
 
   // Beschreibung für die gemeinsame Port-Anzeige (ports.js); Gateways melden keine LAGs
   const desc = p => ({
-    port: p.port, kind: p.kind, phys: p.phys, link: !!p.link, speed: p.speed, duplex: p.duplex, internet: p.internet, lag: null,
+    port: p.port, kind: p.kind, phys: p.phys, link: p.link === null ? null : !!p.link, speed: p.speed, duplex: p.duplex, internet: p.internet, lag: null,
     enable: typeof p.enable === 'boolean' ? p.enable : null, off: inactive(p)
   });
 
@@ -111,6 +111,7 @@
     if (typeof p.tx === 'number') side.push('↑ ' + rate(p.tx, p.loadUp));
     const l2 = [OT.F('Port %d', p.port)];
     if (inactive(p)) l2.push(OT.T('Port inactive'));
+    else if (p.link === null) l2.push(OT.T('Link state not available'));
     else if (!p.link) l2.push(OT.T('No link'));
     else {
       if (p.ip) l2.push(p.ip);
@@ -178,6 +179,6 @@
     return head + '<div class="panel gw">' + ports.map(portTile).join('') + '</div>' +
       '<div class="group"><div class="ghead"><span>' + OT.esc(OT.T('WAN')) + '</span>' + controls(d) + '</div><ul class="list">' + wans.map(wanRow).join('') + '</ul></div>' +
       '<div class="group grow"><div class="ghead"><span>' + OT.esc(OT.T('LAN')) + '</span></div><ul class="list">' +
-      (lans.length ? lans.map(lanRow).join('') : '<li class="empty">' + OT.esc(OT.T('No link')) + '</li>') + '</ul></div>';
+      (lans.length ? lans.map(lanRow).join('') : '<li class="empty">' + OT.esc(OT.T(ports.some(p => p.kind === 'lan' && p.link === null) ? 'Link state not available' : 'No link')) + '</li>') + '</ul></div>';
   };
 })();

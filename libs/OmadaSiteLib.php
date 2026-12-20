@@ -241,9 +241,9 @@ namespace Omada\Site
             'MAX'              => 100,
             'INTERVALS_ACTIVE' => true,
             'INTERVALS'        => [
-                ['IntervalMinValue' => 0, 'IntervalMaxValue' => 59, 'ConstantActive' => false, 'ConstantValue' => '', 'ColorActive' => true, 'ColorValue' => 0xF54F43],
-                ['IntervalMinValue' => 60, 'IntervalMaxValue' => 79, 'ConstantActive' => false, 'ConstantValue' => '', 'ColorActive' => true, 'ColorValue' => 0xFF9800],
-                ['IntervalMinValue' => 80, 'IntervalMaxValue' => 100, 'ConstantActive' => false, 'ConstantValue' => '', 'ColorActive' => true, 'ColorValue' => 0x19D400]
+                [...Presentation::Interval, 'IntervalMinValue' => 0, 'IntervalMaxValue' => 59, 'ConstantActive' => false, 'ConstantValue' => '', 'ColorActive' => true, 'ColorValue' => 0xF54F43],
+                [...Presentation::Interval, 'IntervalMinValue' => 60, 'IntervalMaxValue' => 79, 'ConstantActive' => false, 'ConstantValue' => '', 'ColorActive' => true, 'ColorValue' => 0xFF9800],
+                [...Presentation::Interval, 'IntervalMinValue' => 80, 'IntervalMaxValue' => 100, 'ConstantActive' => false, 'ConstantValue' => '', 'ColorActive' => true, 'ColorValue' => 0x19D400]
             ]
         ];
 
@@ -260,8 +260,8 @@ namespace Omada\Site
                 'ICON'             => 'circle-exclamation',
                 'INTERVALS_ACTIVE' => true,
                 'INTERVALS'        => [
-                    ['IntervalMinValue' => 0, 'IntervalMaxValue' => 0, 'ColorActive' => true, 'ColorValue' => self::Green],
-                    ['IntervalMinValue' => 1, 'IntervalMaxValue' => 100000, 'ColorActive' => true, 'ColorValue' => self::Red]
+                    [...Presentation::Interval, 'IntervalMinValue' => 0, 'IntervalMaxValue' => 0, 'ColorActive' => true, 'ColorValue' => self::Green],
+                    [...Presentation::Interval, 'IntervalMinValue' => 1, 'IntervalMaxValue' => 100000, 'ColorActive' => true, 'ColorValue' => self::Red]
                 ]
             ],
             self::Orange => [
@@ -269,8 +269,8 @@ namespace Omada\Site
                 'ICON'             => 'circle-exclamation',
                 'INTERVALS_ACTIVE' => true,
                 'INTERVALS'        => [
-                    ['IntervalMinValue' => 0, 'IntervalMaxValue' => 0, 'ColorActive' => true, 'ColorValue' => self::Green],
-                    ['IntervalMinValue' => 1, 'IntervalMaxValue' => 100000, 'ColorActive' => true, 'ColorValue' => self::Orange]
+                    [...Presentation::Interval, 'IntervalMinValue' => 0, 'IntervalMaxValue' => 0, 'ColorActive' => true, 'ColorValue' => self::Green],
+                    [...Presentation::Interval, 'IntervalMinValue' => 1, 'IntervalMaxValue' => 100000, 'ColorActive' => true, 'ColorValue' => self::Orange]
                 ]
             ]
         ];

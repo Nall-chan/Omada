@@ -1,6 +1,6 @@
 /* Omada – gemeinsame Anzeige der Ports für Switch und Gateway: Zustand (Farbe), Anschlussart, Schild, Detail-Liste.
    Die Skripte switch.js und gateway.js übergeben je Port eine Beschreibung:
-   {port, off (laut Konfiguration abgeschaltet), enable (true/false/null = nicht bekannt), link, speed (Mbit/s), duplex (1 halb, 2 voll),
+   {port, off (laut Konfiguration abgeschaltet), enable (true/false/null = nicht bekannt), link (null = nicht bekannt), speed (Mbit/s), duplex (1 halb, 2 voll),
     phys (0 RJ45, 1 SFP, 2 SFP+, 3 Combo, null unbekannt), kind ('wan'|'lan'|'usb'|''), internet (nur WAN),
     lag (null = kein LAG, 0 = LAG ohne bekannte Nummer, sonst Nummer), lagPorts, lagType}
    Farben nach Bedeutung: grün = Link, gelb = Link nur mit 10/100 Mbit/s oder Halbduplex, Fehler = WAN mit Link ohne Internet,
@@ -40,7 +40,7 @@
     const rows = [];
     if (p.kind !== 'usb') {
       if (typeof p.enable === 'boolean') rows.push([p.enable ? 'on' : '', OT.T('Port active'), p.enable ? OT.T('On') : OT.T('Off')]);
-      if (!p.off) rows.push([p.link ? 'ok' : '', OT.T('Link'), p.link ? OT.T('Connected') : OT.T('No link')]);
+      if (!p.off) rows.push([p.link ? 'ok' : '', OT.T('Link'), p.link === null ? OT.T('Unknown') : (p.link ? OT.T('Connected') : OT.T('No link'))]);
       if (P.speed(p).trim()) rows.push([P.slow(p) ? 'warning' : 'ok', OT.T('Speed'), P.speed(p).trim()]);
     }
     const type = [p.kind === 'wan' ? OT.T('WAN') : (p.kind === 'lan' ? OT.T('LAN') : ''), P.conn(p)].filter(Boolean).join(' · ');

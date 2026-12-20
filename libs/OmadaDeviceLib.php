@@ -24,6 +24,56 @@ namespace Omada
         public const Switch = '{60AE6B26-B3E2-BDB1-A3A1-BE232940664B}';
         public const DateTime = '{497C4845-27FA-6E4F-AE37-5D951D3BDBF9}';
         public const Enumeration = '{52D9E126-D7D2-2CBB-5E62-4CF7BA7C5D82}';
+
+        /**
+         * Vollständiges Intervall der Wertanzeige mit den Standardwerten der Konsole (Symcon 9.1).
+         * Jedes Intervall wird damit vollständig angegeben (`[...Presentation::Interval, …]`),
+         * Kernel-Versionen ohne Auffüllen fehlender Felder lehnen unvollständige Intervalle ggf. ab.
+         */
+        public const Interval = [
+            'IntervalMinValue'   => 0,
+            'IntervalMaxValue'   => 0,
+            'ConstantActive'     => false,
+            'ConstantValue'      => '',
+            'ConversionFactor'   => 1,
+            'ColorActive'        => false,
+            'ColorValue'         => -1,
+            'ContentColorActive' => false,
+            'ContentColorValue'  => -1,
+            'DigitsActive'       => false,
+            'DigitsValue'        => 0,
+            'IconActive'         => false,
+            'IconValue'          => '',
+            'PrefixActive'       => false,
+            'PrefixValue'        => '',
+            'SuffixActive'       => false,
+            'SuffixValue'        => ''
+        ];
+
+        /**
+         * Vollständiger Eintrag in OPTIONS der Wertanzeige (Standardwerte der Konsole).
+         */
+        public const Option = [
+            'Value'              => false,
+            'Caption'            => '',
+            'IconActive'         => false,
+            'IconValue'          => '',
+            'ColorActive'        => false,
+            'ColorValue'         => -1,
+            'ContentColorActive' => false,
+            'ContentColorValue'  => -1
+        ];
+
+        /**
+         * Vollständiger Eintrag in OPTIONS der Aufzählung (Standardwerte der Konsole).
+         */
+        public const EnumerationOption = [
+            'Value'      => 0,
+            'Caption'    => '',
+            'IconActive' => false,
+            'IconValue'  => '',
+            'Color'      => -1
+        ];
     }
 }
 
@@ -242,14 +292,14 @@ namespace Omada\Device
                     'ICON'             => 'circle-check',
                     'INTERVALS_ACTIVE' => true,
                     'INTERVALS'        => [
-                        ['IntervalMinValue' => 0, 'IntervalMaxValue' => 0, 'ConstantActive' => true, 'ConstantValue' => 'Disconnected', 'ColorActive' => true, 'ColorValue' => self::Red],
-                        ['IntervalMinValue' => 1, 'IntervalMaxValue' => 1, 'ConstantActive' => true, 'ConstantValue' => 'Connected', 'ColorActive' => true, 'ColorValue' => self::Green],
-                        ['IntervalMinValue' => 2, 'IntervalMaxValue' => 2, 'ConstantActive' => true, 'ConstantValue' => 'Pending', 'ColorActive' => true, 'ColorValue' => self::Grey],
-                        ['IntervalMinValue' => 3, 'IntervalMaxValue' => 3, 'ConstantActive' => true, 'ConstantValue' => 'Heartbeat missed', 'ColorActive' => true, 'ColorValue' => self::Orange],
-                        ['IntervalMinValue' => 4, 'IntervalMaxValue' => 4, 'ConstantActive' => true, 'ConstantValue' => 'Isolated', 'ColorActive' => true, 'ColorValue' => self::Orange],
-                        ['IntervalMinValue' => 5, 'IntervalMaxValue' => 5, 'ConstantActive' => true, 'ConstantValue' => 'Rebooting', 'ColorActive' => true, 'ColorValue' => self::Orange],
-                        ['IntervalMinValue' => 6, 'IntervalMaxValue' => 6, 'ConstantActive' => true, 'ConstantValue' => 'Upgrading', 'ColorActive' => true, 'ColorValue' => self::Orange],
-                        ['IntervalMinValue' => 7, 'IntervalMaxValue' => 7, 'ConstantActive' => true, 'ConstantValue' => 'Provisioning', 'ColorActive' => true, 'ColorValue' => self::Grey]
+                        [...Presentation::Interval, 'IntervalMinValue' => 0, 'IntervalMaxValue' => 0, 'ConstantActive' => true, 'ConstantValue' => 'Disconnected', 'ColorActive' => true, 'ColorValue' => self::Red],
+                        [...Presentation::Interval, 'IntervalMinValue' => 1, 'IntervalMaxValue' => 1, 'ConstantActive' => true, 'ConstantValue' => 'Connected', 'ColorActive' => true, 'ColorValue' => self::Green],
+                        [...Presentation::Interval, 'IntervalMinValue' => 2, 'IntervalMaxValue' => 2, 'ConstantActive' => true, 'ConstantValue' => 'Pending', 'ColorActive' => true, 'ColorValue' => self::Grey],
+                        [...Presentation::Interval, 'IntervalMinValue' => 3, 'IntervalMaxValue' => 3, 'ConstantActive' => true, 'ConstantValue' => 'Heartbeat missed', 'ColorActive' => true, 'ColorValue' => self::Orange],
+                        [...Presentation::Interval, 'IntervalMinValue' => 4, 'IntervalMaxValue' => 4, 'ConstantActive' => true, 'ConstantValue' => 'Isolated', 'ColorActive' => true, 'ColorValue' => self::Orange],
+                        [...Presentation::Interval, 'IntervalMinValue' => 5, 'IntervalMaxValue' => 5, 'ConstantActive' => true, 'ConstantValue' => 'Rebooting', 'ColorActive' => true, 'ColorValue' => self::Orange],
+                        [...Presentation::Interval, 'IntervalMinValue' => 6, 'IntervalMaxValue' => 6, 'ConstantActive' => true, 'ConstantValue' => 'Upgrading', 'ColorActive' => true, 'ColorValue' => self::Orange],
+                        [...Presentation::Interval, 'IntervalMinValue' => 7, 'IntervalMaxValue' => 7, 'ConstantActive' => true, 'ConstantValue' => 'Provisioning', 'ColorActive' => true, 'ColorValue' => self::Grey]
                     ]
                 ]
             ],
@@ -305,9 +355,9 @@ namespace Omada\Device
                     'PRESENTATION' => Presentation::Enumeration,
                     'ICON'         => 'lightbulb',
                     'OPTIONS'      => [
-                        ['Value' => 0, 'Caption' => 'Off', 'IconActive' => false, 'IconValue' => '', 'Color' => -1],
-                        ['Value' => 1, 'Caption' => 'On', 'IconActive' => false, 'IconValue' => '', 'Color' => -1],
-                        ['Value' => 2, 'Caption' => 'Site setting', 'IconActive' => false, 'IconValue' => '', 'Color' => -1]
+                        [...Presentation::EnumerationOption, 'Value' => 0, 'Caption' => 'Off', 'IconActive' => false, 'IconValue' => '', 'Color' => -1],
+                        [...Presentation::EnumerationOption, 'Value' => 1, 'Caption' => 'On', 'IconActive' => false, 'IconValue' => '', 'Color' => -1],
+                        [...Presentation::EnumerationOption, 'Value' => 2, 'Caption' => 'Site setting', 'IconActive' => false, 'IconValue' => '', 'Color' => -1]
                     ]
                 ]
             ],
@@ -355,8 +405,8 @@ namespace Omada\Device
                     'PRESENTATION' => Presentation::ValuePresentation,
                     'ICON'         => 'circle-check',
                     'OPTIONS'      => [
-                        ['Value' => false, 'Caption' => 'Down', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Grey, 'ContentColorActive' => false],
-                        ['Value' => true, 'Caption' => 'Up', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                        [...Presentation::Option, 'Value' => false, 'Caption' => 'Down', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Grey, 'ContentColorActive' => false],
+                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Up', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
                     ]
                 ]
             ],
@@ -414,8 +464,8 @@ namespace Omada\Device
                     'PRESENTATION' => Presentation::ValuePresentation,
                     'ICON'         => 'download',
                     'OPTIONS'      => [
-                        ['Value' => false, 'Caption' => 'No', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => false, 'ColorValue' => -1, 'ContentColorActive' => false],
-                        ['Value' => true, 'Caption' => 'Yes', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Orange, 'ContentColorActive' => false]
+                        [...Presentation::Option, 'Value' => false, 'Caption' => 'No', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => false, 'ColorValue' => -1, 'ContentColorActive' => false],
+                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Yes', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Orange, 'ContentColorActive' => false]
                     ]
                 ]
             ],
@@ -449,8 +499,8 @@ namespace Omada\Device
                     'PRESENTATION' => Presentation::ValuePresentation,
                     'ICON'         => 'network-wired',
                     'OPTIONS'      => [
-                        ['Value' => false, 'Caption' => 'Down', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Red, 'ContentColorActive' => false],
-                        ['Value' => true, 'Caption' => 'Up', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                        [...Presentation::Option, 'Value' => false, 'Caption' => 'Down', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Red, 'ContentColorActive' => false],
+                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Up', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
                     ]
                 ]
             ],
@@ -462,8 +512,8 @@ namespace Omada\Device
                     'PRESENTATION' => Presentation::ValuePresentation,
                     'ICON'         => 'globe',
                     'OPTIONS'      => [
-                        ['Value' => false, 'Caption' => 'Offline', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Red, 'ContentColorActive' => false],
-                        ['Value' => true, 'Caption' => 'Online', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                        [...Presentation::Option, 'Value' => false, 'Caption' => 'Offline', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Red, 'ContentColorActive' => false],
+                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Online', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
                     ]
                 ]
             ],
@@ -774,7 +824,8 @@ namespace Omada\Device
         /**
          * Geschwindigkeit, Duplex, Anschlussart und LAG je Port eines Switches (GET switches/ports/overview, alle Switches der Site).
          * Geschwindigkeit, Duplex und Anschlussart live am ES206GP geprüft (2026-12-14). Ein Port ohne Link meldet linkSpeed 1 und duplex 1,
-         * die Werte gelten daher nur bei linkStatus 1. LAG (lagSetting: id bzw. lagId, ports, lagType) nur nach Doku, ohne Testgerät.
+         * die Werte gelten daher nur bei linkStatus 1. LAG (lagSetting: id, lagId, ports, lagType) mit Testdaten von
+         * TL-SG3210XHP-M2 und SG3452X geprüft (2026-12-14), dort melden Ports ohne Link linkSpeed 0 und duplex 0.
          *
          * @param array $Ports Einträge der Übersicht (data)
          * @param string $Mac  MAC des Switches (AA-BB-CC-DD-EE-FF)
@@ -1148,21 +1199,25 @@ namespace Omada\Device
          * - Link: WAN-Ports aus wan-status (status 1). LAN-Ports haben kein Link-Feld: Ein Port mit Omada-Gerät (downlinkList) ist verbunden;
          *   ohne Gerät gilt speed 1 (10 Mbit/s) + duplex 1 (halb) + rx/tx 0 als „kein Link“ (Annahme: so melden sich alle freien Ports).
          * - Geschwindigkeit aus port-details (1 = 10 Mbit/s … 5 = 10 Gbit/s), nur bei Link.
+         * - Ohne port-details (ER8411 FW 1.4.5 meldet -1600, Testdaten guwen 2026-12-20): Link und Geschwindigkeit der WAN-Ports
+         *   aus wan-status (speed/duplex wie port-details), LAN-Ports ohne Gerät mit Link null (unbekannt).
          * - Port aktiviert und PoE aus portConfigs von GET gateways/{mac} (Konfiguration, nicht im Schema der Doku); PoE zusätzlich aus wan-status (poe 1).
          * - WAN-Ports zusätzlich Internet, IP, Beschreibung, Raten (KiB/s → Mbit/s) und Auslastung (ISP-Last).
          *
          * @param array $Ports    Ergebnis von gateways/{mac}/ports (Liste)
-         * @param array $Details  Ergebnis von gateways/{mac}/port-details (portDetails, downlinkList)
+         * @param array|null $Details Ergebnis von gateways/{mac}/port-details (portDetails, downlinkList), null wenn nicht verfügbar
          * @param array $Info     Ergebnis von gateways/{mac} (portConfigs)
          * @param array $Wan      Ergebnis von gateways/{mac}/wan-status (Liste)
          * @param array $IspLoad  Ergebnis von dashboard/gateway/isp/load
          * @param string $Mac     MAC des Gateways (AA-BB-CC-DD-EE-FF) für die ISP-Last
          *
-         * @return array Liste je Port: port, name, kind (wan|lan|usb), phys, link, speed (Mbit/s), duplex, enable, poe, device,
+         * @return array Liste je Port: port, name, kind (wan|lan|usb), phys, link (null = unbekannt), speed (Mbit/s), duplex, enable, poe, device,
          *               bei WAN zusätzlich internet, ip, desc, rx, tx, loadDown, loadUp
          */
-        public static function GatewayPortList(array $Ports, array $Details, array $Info, array $Wan, array $IspLoad, string $Mac): array
+        public static function GatewayPortList(array $Ports, ?array $Details, array $Info, array $Wan, array $IspLoad, string $Mac): array
         {
+            $Available = $Details !== null;
+            $Details ??= [];
             $Detail = self::ByPort($Details['portDetails'] ?? []);
             $Config = self::ByPort($Info['portConfigs'] ?? []);
             $WanPorts = self::ByPort($Wan);
@@ -1187,14 +1242,17 @@ namespace Omada\Device
                 $Type = (int) ($Port['type'] ?? 0);
                 $Mode = (int) ($Port['mode'] ?? 0);
                 $Kind = (($Type === 4) || ($Mode === -1)) ? 'usb' : ((($Type === 2) || ($Mode === 1)) ? 'lan' : 'wan');
-                $D = $Detail[$Number] ?? [];
                 $W = $WanPorts[$Number] ?? null;
+                // Ohne port-details liefert wan-status Geschwindigkeit und Duplex der WAN-Ports (gleiche Kodierung).
+                $D = $Detail[$Number] ?? ((!$Available && ($W !== null)) ? $W : []);
                 if ($Kind === 'usb') {
                     $Link = false;
                 } elseif ($W !== null) {
                     $Link = ((int) ($W['status'] ?? 0)) === 1;
                 } elseif (isset($Devices[$Number])) {
                     $Link = true;
+                } elseif (!$Available) {
+                    $Link = null;
                 } else {
                     $Link = !(((int) ($D['speed'] ?? 1) === 1) && ((int) ($D['duplex'] ?? 1) === 1) && ((int) ($D['rx'] ?? 0) === 0) && ((int) ($D['tx'] ?? 0) === 0));
                 }
@@ -1243,7 +1301,7 @@ namespace Omada\Device
             foreach ($List as $Port) {
                 $Number = (int) $Port['port'];
                 $Kind = $Port['kind'] ?? '';
-                if (($Enabled[Property::PortLink] ?? false) && ($Kind === 'lan')) {
+                if (($Enabled[Property::PortLink] ?? false) && ($Kind === 'lan') && is_bool($Port['link'])) {
                     self::Add($Values, Variables::PortLink, $Number, (bool) $Port['link'], 'bool');
                 }
                 if (($Enabled[Property::PortSwitch] ?? false) && is_bool($Port['enable'] ?? null)) {

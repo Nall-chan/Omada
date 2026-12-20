@@ -301,4 +301,15 @@ class OmadaLibTest extends TestCase
             $this->assertStringStartsNotWith('omada_', $Function);
         }
     }
+    public function testNoSuppressedOwnCalls(): void
+    {
+        // Objekt-IDs nur über FindIDForIdent (Trait FindIdent), kein @ vor eigenen Funktionen.
+        $Files = array_merge(glob(__DIR__ . '/../libs/*.php'), glob(__DIR__ . '/../Omada */module.php'));
+        foreach ($Files as $File) {
+            $Lines = preg_grep('/@\$this->/', file($File));
+            foreach ($Lines as $Line) {
+                $this->assertStringContainsString('return (int) @$this->GetIDForIdent($Ident);', $Line, basename(dirname($File)) . '/' . basename($File));
+            }
+        }
+    }
 }

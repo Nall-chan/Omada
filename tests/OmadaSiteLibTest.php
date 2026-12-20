@@ -197,6 +197,10 @@ class OmadaSiteLibTest extends TestCase
                 if (is_array($Value)) {
                     foreach ($Value as $Entry) {
                         $this->assertSame([], array_diff(array_keys($Entry), $Group[$Parameter]), $Ident . ': unknown field in ' . $Parameter);
+                        if (in_array($Parameter, ['INTERVALS', 'OPTIONS'], true)) {
+                            // Intervalle und Optionen immer vollständig (ältere Kernel füllen fehlende Felder ggf. nicht auf).
+                            $this->assertSame([], array_diff($Group[$Parameter], array_keys($Entry)), $Ident . ': missing field in ' . $Parameter);
+                        }
                     }
                 }
             }
@@ -213,6 +217,25 @@ class OmadaSiteLibTest extends TestCase
                     $this->assertArrayHasKey($Entry['ConstantValue'], $Locale);
                 }
             }
+        }
+    }
+    public function testIntervalTemplateIsComplete(): void
+    {
+        $Known = json_decode(file_get_contents(__DIR__ . '/presentations.json'), true);
+        $Fields = $Known[\Omada\Presentation::ValuePresentation]['types'][(string) VARIABLETYPE_INTEGER]['INTERVALS'];
+        $this->assertEqualsCanonicalizing($Fields, array_keys(\Omada\Presentation::Interval));
+    }
+
+    public function testTranslatedPresentationTextsExist(): void
+    {
+        $Known = json_decode(file_get_contents(__DIR__ . '/presentations.json'), true);
+        $Group = $Known[\Omada\Presentation::ValuePresentation]['types'][(string) VARIABLETYPE_INTEGER];
+        foreach (\Omada\PresentationTexts::Parameters as $Parameter) {
+            $this->assertTrue(in_array($Parameter, $Known[\Omada\Presentation::ValuePresentation]['common'], true) || array_key_exists($Parameter, $Group), $Parameter);
+        }
+        foreach (\Omada\PresentationTexts::ListFields as $List => $Fields) {
+            $Entries = ($List === 'OPTIONS') ? $Known[\Omada\Presentation::ValuePresentation]['types'][(string) VARIABLETYPE_BOOLEAN]['OPTIONS'] : $Group[$List];
+            $this->assertSame([], array_diff($Fields, $Entries), $List);
         }
     }
 }
