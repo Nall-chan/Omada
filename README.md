@@ -141,6 +141,28 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 
 ### 2. Changelog
 
+Version 0.99:
+
+**Neue Funktionen und Aktionen**
+
+- Omada Site, Omada Clients: Button `Testdaten sammeln` (`OMADA_CollectTestData`). Die Testdaten aller Module enthalten zusätzlich die Symcon-Version.
+
+**Geändertes Verhalten**
+
+- Omada IO: Das Formular zeigt das aktuell am Controller eingetragene Syslog-Ziel jeder Site (diese Instanz, anderes Ziel, aus) und wann zuletzt eine Syslog-Meldung ankam. Es warnt, wenn die Ereignisse für Verbinden und Trennen der Clients in den Protokolleinstellungen abgeschaltet sind.
+- Omada IO: Die Zusammenfassung zeigt den Host auch bei geschlossener Verbindung.
+- Omada Konfigurator: Die Zusammenfassung zeigt den Host der verbundenen Omada IO.
+- Omada Site: Bedienvorgänge am Controller erscheinen in `Letztes Ereignis` als lesbarer Text statt als JSON.
+- Omada Site: Kennt der Controller die Abfrage der SSIDs oder der Topologie nicht (ältere Controller-Versionen, Fehler -1600), überspringt die Instanz sie und fragt die übrigen Werte weiter ab. Bisher brach die Abfrage dort mit einer Fehlermeldung ab.
+- Omada Clients: Kennt der Controller die Liste der bekannten und gesperrten Clients nicht (ältere Controller-Versionen, Fehler -1600), fragt die Instanz sie nicht mehr ab und meldet keinen Fehler mehr (nur im Debug).
+- Omada Gateway: Kennt das Gateway die Port-Details nicht (ältere Firmware, Fehler -1600), zeigt die Kachel die Ports trotzdem: WAN-Ports mit Link und Geschwindigkeit aus dem WAN-Status, bei LAN-Ports ohne Omada-Gerät ist der Link unbekannt. Für diese Ports entsteht keine Link-Variable.
+- Statusvariablen mit Intervallen oder Auswahlwerten werden genau mit den Feldern der Symcon-Dokumentation angelegt. Präfixe und Suffixe der Darstellungen werden übersetzt, wenn eine Übersetzung vorhanden ist.
+- Kacheln: In der Symcon-App (Android) lassen sich die Kacheln nicht mehr mit zwei Fingern zoomen und der Inhalt verschiebt sich nicht mehr. Suchtext und Scrollposition bleiben beim Maximieren und Zurück erhalten. Der Untertitel der 1×1-Kachel wird nicht mehr abgeschnitten.
+
+**Fehlerbehebungen**
+
+- Statusvariablen mit Intervallen oder Auswahlwerten (Zustand der Geräte, Warnzähler und Gesundheitswerte der Site, Link, LED, Anwesenheit) wurden unter Symcon 9.1 auf Linux (z. B. Docker) nicht angelegt. Im Log stand bei jedem Abruf `Cannot auto-convert value for parameter PresentationOptional (Type is not supported)` und `Objekt mit Ident … wurde nicht gefunden`.
+
 Version 0.98:
 
 - Omada Switch, Omada Agile Series Switch: Die Kachel zeigt je Port die Geschwindigkeit und die Anschlussart (RJ45, SFP, Combo) und kennzeichnet Ports in einem LAG, mit Nummer und zugehörigen Ports. Die LAG-Nummer ist nach der Herstellerdoku umgesetzt, noch nicht an einem Switch mit LAG geprüft.

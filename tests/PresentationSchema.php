@@ -6,9 +6,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Prüft Darstellungen gegen die Parameter der SDK-Doku (presentations.json): nur bekannte Parameter,
- * passende Typen, Listen (OPTIONS, INTERVALS) vollständig und ohne weitere Felder.
- * Anlass: Die C++-Edition (Symcon 9.1, Linux) lehnt falsch typisierte Werte auch im JSON der Listen ab
- * (`Cannot auto-convert value for parameter PresentationOptional`).
+ * passende Typen, Listen (OPTIONS, INTERVALS) vollständig und ohne weitere Felder (Vorgabe: SDK-Doku).
  */
 final class PresentationSchema
 {

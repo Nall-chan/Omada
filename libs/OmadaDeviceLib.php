@@ -28,8 +28,6 @@ namespace Omada
         /**
          * Vollständiges Intervall der Wertanzeige: genau die Felder der SDK-Doku (Darstellungen/Wertanzeige),
          * keine weiteren. Jedes Intervall wird damit vollständig angegeben (`[...Presentation::Interval, …]`).
-         * Die C++-Edition (9.1, Linux) prüft auch die Felder im JSON; zusätzliche oder falsch typisierte
-         * Felder ergeben dort `Cannot auto-convert value for parameter PresentationOptional`.
          */
         public const Interval = [
             'IntervalMinValue'   => 0,

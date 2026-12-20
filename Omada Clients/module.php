@@ -434,16 +434,12 @@ class OmadaClients extends IPSModuleStrict
             }
             $this->SetValue($Connection, ClientDetails::ConnectionText($Details[$Mac], $this->Translate('Port %d')));
             if ($Details[$Mac]['rssi'] !== null) {
-                if (!$this->FindIDForIdent($Signal)) {
-                    $this->RegisterVariableInteger($Signal, sprintf($this->Translate('%s: signal'), $Name), ['PRESENTATION' => \Omada\Presentation::ValuePresentation, 'ICON' => 'wifi', 'SUFFIX' => ' dBm'], $Base + 1);
-                }
+                $this->RegisterVariableInteger($Signal, sprintf($this->Translate('%s: signal'), $Name), ['PRESENTATION' => \Omada\Presentation::ValuePresentation, 'ICON' => 'wifi', 'SUFFIX' => ' dBm'], $Base + 1);
                 $this->SetValue($Signal, $Details[$Mac]['rssi']);
             }
             $New = $Details[$Mac]['since'];
             if ($New !== null) {
-                if (!$this->FindIDForIdent($Since)) {
-                    $this->RegisterVariableInteger($Since, sprintf($this->Translate('%s: online since'), $Name), ['PRESENTATION' => \Omada\Presentation::DateTime, 'DATE' => 1, 'MONTH_TEXT' => false, 'DAY_OF_THE_WEEK' => false, 'TIME' => 1], $Base + 2);
-                }
+                $this->RegisterVariableInteger($Since, sprintf($this->Translate('%s: online since'), $Name), ['PRESENTATION' => \Omada\Presentation::DateTime, 'DATE' => 1, 'MONTH_TEXT' => false, 'DAY_OF_THE_WEEK' => false, 'TIME' => 1], $Base + 2);
                 if (abs($this->GetValue($Since) - $New) >= ClientDetails::SinceTolerance) {
                     $this->SetValue($Since, $New);
                 }

@@ -39,15 +39,17 @@ namespace Omada
         }
 
         /**
-         * Schreibt Werte und legt fehlende Variablen an.
+         * Registriert die Variablen (legt fehlende an, aktualisiert die Darstellung vorhandener) und schreibt die Werte.
          */
         protected function WriteValues(array $Values): void
         {
             foreach ($Values as $Ident => $Entry) {
                 [$Template, $Argument, $Value] = $Entry;
-                if (!$this->FindIDForIdent($Ident)) {
-                    $this->RegisterDefinedVariable($Template, $Argument, $Entry[3] ?? null, $Entry[4] ?? null);
-                } elseif ($this->SkipValue($Ident, $Value)) {
+                $Exists = $this->FindIDForIdent($Ident) > 0;
+                // Immer registrieren: Bei vorhandenen Variablen übernimmt Symcon nur die Standard-Darstellung
+                // (Name, Position und eigene Darstellung des Nutzers bleiben), so kommen korrigierte Darstellungen an.
+                $this->RegisterDefinedVariable($Template, $Argument, $Entry[3] ?? null, $Entry[4] ?? null);
+                if ($Exists && $this->SkipValue($Ident, $Value)) {
                     continue;
                 }
                 $this->SetValue($Ident, $Value);
@@ -102,7 +104,12 @@ namespace Omada
                 if (!isset($Presentation[$List])) {
                     continue;
                 }
-                foreach ($Presentation[$List] as &$Entry) {
+                // Lokale Kopie: Ein foreach mit Referenz direkt auf $Presentation[$List] macht den Eintrag
+                // selbst zur PHP-Referenz (bleibt auch nach unset und Zuweisung). Die C++-Edition (9.1) löst
+                // Referenzen im Darstellungs-Array nicht auf: "Cannot auto-convert value for parameter
+                // PresentationOptional (Type is not supported)" (paresy, Forum 145293).
+                $Entries = $Presentation[$List];
+                foreach ($Entries as &$Entry) {
                     foreach ($Fields as $Field) {
                         if (is_string($Entry[$Field] ?? null) && ($Entry[$Field] !== '')) {
                             $Entry[$Field] = $this->Translate($Entry[$Field]);
@@ -110,7 +117,7 @@ namespace Omada
                     }
                 }
                 unset($Entry);
-                $Presentation[$List] = json_encode($Presentation[$List]);
+                $Presentation[$List] = json_encode($Entries);
             }
             return $Presentation;
         }

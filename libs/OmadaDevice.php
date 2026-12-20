@@ -93,10 +93,6 @@ namespace Omada
             }
             $this->SetReceiveDataFilter('.*"' . Flow::SiteId . '":"' . preg_quote($SiteId, '/') . '".*');
             $this->RegisterDefinedVariable(Variables::Locate, null);
-            // Neue Zustände (Neustart, Update, Einrichtung) auch in vorhandenen Variablen anzeigen.
-            if ($this->FindIDForIdent(Variables::Status)) {
-                $this->RegisterDefinedVariable(Variables::Status, null);
-            }
             $this->SetStatus(IS_ACTIVE);
         }
 

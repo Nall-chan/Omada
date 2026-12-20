@@ -225,4 +225,43 @@ class OmadaSiteLibTest extends TestCase
             $this->assertSame([], array_diff($Fields, array_keys(PresentationSchema::ListFields(\Omada\Presentation::ValuePresentation, $Type, $List))), $List);
         }
     }
+
+    /**
+     * Die Darstellung an den Kernel darf keine PHP-Referenzen enthalten: Die C++-Edition (9.1) meldet sonst
+     * `Cannot auto-convert value for parameter PresentationOptional (Type is not supported)` (paresy, Forum 145293).
+     * Die Stubs lösen Referenzen auf, deshalb hier über debug_zval_dump prüfen.
+     */
+    public function testTranslatedPresentationHasNoReferences(): void
+    {
+        $Writer = new class() {
+            use \Omada\VariableWriter;
+
+            public function Translate(string $Text): string
+            {
+                return $Text;
+            }
+
+            public function Run(array $Presentation): array
+            {
+                return $this->TranslatePresentation($Presentation);
+            }
+
+            protected function VariableDefinitions(): array
+            {
+                return [];
+            }
+        };
+        foreach (Variables::Definitions as $Ident => $Definition) {
+            $Presentation = $Writer->Run($Definition[Definition::Presentation]);
+            ob_start();
+            debug_zval_dump($Presentation);
+            $Dump = (string) ob_get_clean();
+            $this->assertStringNotContainsString('reference', $Dump, (string) $Ident);
+            foreach (['OPTIONS', 'INTERVALS'] as $List) {
+                if (isset($Presentation[$List])) {
+                    $this->assertIsString($Presentation[$List], $Ident . ' ' . $List);
+                }
+            }
+        }
+    }
 }
