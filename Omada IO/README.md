@@ -134,6 +134,18 @@ Der Controller sendet seine Ereignisse (z. B. Client verbunden/getrennt) per Sys
 2. Im Bereich `Syslog` der Konfigurationsseite wird das Ziel (eigene IP-Adresse in Richtung Controller und Port des UDP Sockets) angezeigt.
 3. Mit `Syslog am Controller einrichten` wird das Remote-Logging für **alle** Sites des Controllers auf dieses Ziel eingestellt.
 
+Der Bereich zeigt außerdem, wann zuletzt eine Syslog-Meldung vom Controller ankam (seit dem letzten Übernehmen der Einstellungen). Meldungen anderer Absender (z. B. Geräte mit eigenem Syslog) ignoriert die IO, die letzte davon erscheint mit Zeit und Absender.
+
+Darunter zeigt eine Liste das aktuell am Controller eingetragene Remote-Logging jeder Site (nur bei verbundener Instanz): Ziel (Adresse:Port) und Zustand `Diese Instanz`, `Anderes Ziel` (gelb markiert) oder `Aus`.
+
+Der Controller sendet nur Ereignisse, die unter `Protokolle` > `Protokolleinstellungen` > `Ereignisse` (Reiter System, Geräte, Endgeräte) in der Spalte `Aktivieren` eingeschaltet sind. Für die sofortige Anwesenheit der Clients müssen die Ereignisse der Endgeräte zum Verbinden und Trennen aktiv sein (`Client Online/Offline`, WLAN und LAN). Die Liste im Formular zeigt dazu je Site die Spalte `Client-Ereignisse`: `Aktiviert`, `Deaktiviert: …` (gelb markiert) oder `Unbekannt`, wenn der Zugang die Protokolleinstellungen nicht lesen darf.
+
+> [!IMPORTANT]
+> `Weitere Detailprotokolle` im Remote-Logging der Site ausgeschaltet lassen (die IO richtet es so ein). Sonst senden die Access Points mehrmals pro Sekunde Verbindungsprotokolle aller Clients, die die IO verwirft.
+
+> [!NOTE]
+> Eine Site kann nur ein Syslog-Ziel haben. Sind mehrere Symcon-Systeme mit demselben Controller verbunden, erhält nur das System die Ereignisse, das zuletzt `Syslog am Controller einrichten` ausgeführt hat.
+
 `Syslog am Controller entfernen` schaltet das Remote-Logging aller Sites ab, die an diese Symcon-Adresse senden.
 
 > [!IMPORTANT]

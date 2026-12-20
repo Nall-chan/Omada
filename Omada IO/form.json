@@ -102,8 +102,62 @@
                 },
                 {
                     "type": "Label",
+                    "caption": "Only events enabled in the controller under Logs > Log settings > Events are sent."
+                },
+                {
+                    "type": "Label",
+                    "caption": "Leave 'More client detail logs' in the remote logging of the site disabled: the access points then send connection logs several times per second, which this instance discards."
+                },
+                {
+                    "type": "Label",
                     "name": "SyslogState",
                     "caption": ""
+                },
+                {
+                    "type": "Label",
+                    "name": "SyslogReceived",
+                    "caption": ""
+                },
+                {
+                    "type": "Label",
+                    "name": "SyslogIgnored",
+                    "caption": "",
+                    "visible": false
+                },
+                {
+                    "type": "Label",
+                    "name": "SyslogSitesLabel",
+                    "caption": "Current remote logging of the sites:",
+                    "visible": false
+                },
+                {
+                    "type": "List",
+                    "name": "SyslogSites",
+                    "rowCount": 3,
+                    "visible": false,
+                    "columns": [
+                        {
+                            "caption": "Site",
+                            "name": "Site",
+                            "width": "auto"
+                        },
+                        {
+                            "caption": "Target",
+                            "name": "Target",
+                            "width": "200px"
+                        },
+                        {
+                            "caption": "State",
+                            "name": "State",
+                            "width": "150px"
+                        },
+                        {
+                            "caption": "Client events",
+                            "name": "ClientEvents",
+                            "width": "350px"
+                        }
+                    ],
+                    "values": []
                 },
                 {
                     "type": "RowLayout",

@@ -34,6 +34,8 @@ use Omada\IO\Timer;
  * @property string $ControllerVersion Version des Controllers laut /api/info
  * @property array  $SiteMap           Name => siteId aus dem letzten Abfragezyklus (Zuordnung der Syslog-Meldungen)
  * @property string $ControllerIP      IP-Adresse des Controllers (Absenderprüfung Syslog)
+ * @property array  $LastSyslog        letzte ausgewertete Syslog-Meldung ['Time' => int, 'Sender' => string], leer wenn keine
+ * @property array  $LastIgnored       letzte ignorierte Syslog-Meldung (anderer Absender), Aufbau wie LastSyslog
  *
  * @author        Michael Tröger <nall4chan@gmail.com>
  * @copyright     2024-2026 Michael Tröger
@@ -92,6 +94,8 @@ class OmadaIO extends IPSModuleStrict
         $this->ControllerVersion = '';
         $this->SiteMap = [];
         $this->ControllerIP = '';
+        $this->LastSyslog = [];
+        $this->LastIgnored = [];
     }
 
     /**
@@ -106,6 +110,8 @@ class OmadaIO extends IPSModuleStrict
         $this->ControllerVersion = '';
         $this->SiteMap = [];
         $this->ControllerIP = '';
+        $this->LastSyslog = [];
+        $this->LastIgnored = [];
         $this->SetTimerInterval(Timer::Poll, 0);
         $this->ClearToken();
 
@@ -144,9 +150,32 @@ class OmadaIO extends IPSModuleStrict
                     break;
                 case 'SyslogPanel':
                     $Port = $this->SyslogPort();
-                    $Action['items'][1]['caption'] = $Port > 0
-                        ? sprintf($this->Translate('Syslog target: %s port %d'), $this->LocalAddress(), $Port)
-                        : $this->Translate('Syslog needs an open UDP socket as parent.');
+                    $Sites = $this->SyslogSites($Port);
+                    foreach ($Action['items'] as &$Item) {
+                        switch ($Item['name'] ?? '') {
+                            case 'SyslogState':
+                                $Item['caption'] = $Port > 0
+                                    ? sprintf($this->Translate('Syslog target: %s port %d'), $this->LocalAddress(), $Port)
+                                    : $this->Translate('Syslog needs an open UDP socket as parent.');
+                                break;
+                            case 'SyslogReceived':
+                                $Item['caption'] = $this->SyslogReceivedText();
+                                break;
+                            case 'SyslogIgnored':
+                                $Item['caption'] = $this->SyslogIgnoredText();
+                                $Item['visible'] = $Item['caption'] !== '';
+                                break;
+                            case 'SyslogSitesLabel':
+                                $Item['caption'] = $Sites['Caption'];
+                                $Item['visible'] = $Sites['Caption'] !== '';
+                                break;
+                            case Syslog::TargetList:
+                                $Item['values'] = $Sites['Rows'];
+                                $Item['visible'] = count($Sites['Rows']) > 0;
+                                break;
+                        }
+                    }
+                    unset($Item);
                     break;
             }
         }
@@ -172,7 +201,12 @@ class OmadaIO extends IPSModuleStrict
         try {
             $Result = $this->Request($Method, $Path, $Body, $ApiVersion);
         } catch (\Exception $e) {
-            return json_encode([Flow::Error => $this->ErrorMessage($e)]);
+            $Error = [Flow::Error => $this->ErrorMessage($e)];
+            // Fehlercode des Controllers mitgeben, damit Kinder einzelne Fehler erkennen (z.B. -1600).
+            if (($e instanceof ApiException) && ($e->getCode() !== 0)) {
+                $Error[Flow::Code] = $e->getCode();
+            }
+            return json_encode($Error);
         }
         return json_encode([Flow::Result => $Result]);
     }
@@ -209,6 +243,10 @@ class OmadaIO extends IPSModuleStrict
         $Sender = (string) ($Data['ClientIP'] ?? '');
         if ($Sender !== $this->ControllerIP) {
             $this->SendDebug('Syslog ignored', 'from ' . $Sender, 0);
+            $this->LastIgnored = ['Time' => time(), 'Sender' => $Sender];
+            $Text = $this->SyslogIgnoredText();
+            $this->UpdateFormField('SyslogIgnored', 'caption', $Text);
+            $this->UpdateFormField('SyslogIgnored', 'visible', $Text !== '');
             return '';
         }
         $Syslog = Protocol::ParseSyslog((string) hex2bin((string) ($Data['Buffer'] ?? '')));
@@ -216,7 +254,9 @@ class OmadaIO extends IPSModuleStrict
             $this->SendDebug('Syslog invalid', $Data['Buffer'] ?? '', 0);
             return '';
         }
-        $this->HandleEvent(Protocol::SiteIdFromSyslogHost($Syslog['Host'], $this->SiteMap), 'Syslog', $Syslog['Message']);
+        $this->LastSyslog = ['Time' => time(), 'Sender' => $Sender];
+        $this->UpdateFormField('SyslogReceived', 'caption', $this->SyslogReceivedText());
+        $this->HandleEvent(Protocol::SiteIdFromSyslogHost($Syslog['Host'], $this->SiteMap), 'Syslog', Protocol::EventText($Syslog['Message']));
         return '';
     }
 
@@ -264,6 +304,7 @@ class OmadaIO extends IPSModuleStrict
             echo $this->ErrorMessage($e) . PHP_EOL;
             return false;
         }
+        $this->UpdateSyslogSites();
         return sprintf($this->Translate('Syslog set up for %d site(s): %s port %d.'), count($Sites), $this->LocalAddress(), $Port);
     }
 
@@ -290,7 +331,101 @@ class OmadaIO extends IPSModuleStrict
             echo $this->ErrorMessage($e) . PHP_EOL;
             return false;
         }
+        $this->UpdateSyslogSites();
         return sprintf($this->Translate('Syslog disabled for %d site(s).'), $Count);
+    }
+
+    /**
+     * Text zur letzten ausgewerteten Syslog-Meldung für das Formular.
+     */
+    private function SyslogReceivedText(): string
+    {
+        $Last = $this->LastSyslog;
+        if (!isset($Last['Time'])) {
+            return $this->Translate('No syslog message from the controller received yet.');
+        }
+        return sprintf($this->Translate('Last syslog message from the controller: %s'), date('d.m.Y H:i:s', (int) $Last['Time']));
+    }
+
+    /**
+     * Text zur letzten ignorierten Syslog-Meldung für das Formular (leer, wenn keine).
+     */
+    private function SyslogIgnoredText(): string
+    {
+        $Last = $this->LastIgnored;
+        if (!isset($Last['Time'])) {
+            return '';
+        }
+        return sprintf($this->Translate('Last ignored syslog message: %s from %s (only messages from the controller are evaluated)'), date('d.m.Y H:i:s', (int) $Last['Time']), (string) $Last['Sender']);
+    }
+
+    /**
+     * Liest das Remote-Logging aller Sites und bereitet es für die Liste im Formular auf.
+     * Nur bei verbundener Instanz; Fehler erscheinen als Text über der Liste.
+     *
+     * @param int $Port Port des eigenen UDP Sockets (0 = keiner)
+     *
+     * @return array ['Caption' => Text über der Liste (leer = ausblenden), 'Rows' => Zeilen der Liste]
+     */
+    private function SyslogSites(int $Port): array
+    {
+        if (!$this->ReadPropertyBoolean(Property::Open) || ($this->GetStatus() !== IS_ACTIVE)) {
+            return ['Caption' => '', 'Rows' => []];
+        }
+        $Rows = [];
+        $Host = $this->LocalAddress();
+        try {
+            foreach ($this->RequestAllPages('sites') as $Site) {
+                $RemoteLog = $this->Request(HTTP::GET, 'sites/' . $Site['siteId'] . '/remote-logging')['remoteLog'] ?? [];
+                $this->SendDebug('Remote logging ' . ($Site['name'] ?? ''), json_encode($RemoteLog), 0);
+                $State = Syslog::TargetState($RemoteLog, $Host, $Port);
+                $Disabled = $this->DisabledClientEvents((string) $Site['siteId']);
+                $Rows[] = [
+                    'Site'         => (string) ($Site['name'] ?? $Site['siteId']),
+                    'Target'       => Syslog::TargetText($RemoteLog),
+                    'State'        => $this->Translate([Syslog::TargetOff => 'Off', Syslog::TargetThis => 'This instance', Syslog::TargetOther => 'Other target'][$State]),
+                    'ClientEvents' => is_null($Disabled)
+                        ? $this->Translate('Unknown')
+                        : (count($Disabled) === 0 ? $this->Translate('Enabled') : sprintf($this->Translate('Disabled: %s'), implode(', ', $Disabled))),
+                    'rowColor' => (($State === Syslog::TargetOther) || !empty($Disabled)) ? '#FFFFC0' : ''
+                ];
+            }
+        } catch (\Exception $e) {
+            $this->SendDebug('Remote logging', $e->getMessage(), 0);
+            return ['Caption' => sprintf($this->Translate('The remote logging of the sites could not be read: %s'), $this->ErrorMessage($e)), 'Rows' => []];
+        }
+        return ['Caption' => $this->Translate('Current remote logging of the sites:'), 'Rows' => $Rows];
+    }
+
+    /**
+     * Liest, welche Client-Ereignisse (Verbinden/Trennen) in den Protokolleinstellungen der Site abgeschaltet sind.
+     * Optionale Zusatzabfrage (Rolle des Zugangs braucht Leserecht auf die Logs): Fehler nur im Debug.
+     *
+     * @return string[]|null Kurztexte der abgeschalteten Ereignisse, null wenn nicht lesbar
+     */
+    private function DisabledClientEvents(string $SiteId): ?array
+    {
+        try {
+            $Result = $this->Request(HTTP::GET, 'sites/' . $SiteId . '/site/log-notification', null, 'v2');
+        } catch (ApiException $e) {
+            $this->SendDebug('Log notification', $e->getMessage(), 0);
+            return null;
+        }
+        $Events = $Result['eventNotifications'] ?? [];
+        $this->SendDebug('Client events', json_encode(array_values(array_filter($Events, fn ($Event) => in_array($Event['key'] ?? '', Syslog::ClientEventKeys, true)))), 0);
+        return Syslog::DisabledClientEvents($Events);
+    }
+
+    /**
+     * Aktualisiert die Liste des Remote-Loggings im geöffneten Formular.
+     */
+    private function UpdateSyslogSites(): void
+    {
+        $Sites = $this->SyslogSites($this->SyslogPort());
+        $this->UpdateFormField('SyslogSitesLabel', 'caption', $Sites['Caption']);
+        $this->UpdateFormField('SyslogSitesLabel', 'visible', $Sites['Caption'] !== '');
+        $this->UpdateFormField(Syslog::TargetList, 'values', json_encode($Sites['Rows']));
+        $this->UpdateFormField(Syslog::TargetList, 'visible', count($Sites['Rows']) > 0);
     }
 
     /**

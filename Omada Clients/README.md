@@ -95,6 +95,9 @@ Die Liste `Anwesenheit` zeigt alle dem Controller bekannten Clients der Site, au
 
 Markierte Clients stehen oben in der Liste. Nach dem Übernehmen legt die Instanz für jeden markierten Client eine Statusvariable an.
 
+> [!NOTE]
+> Die Liste aller bekannten Clients und die Liste der gesperrten Clients liest die Instanz per `POST` mit `api-version` `v2`. Ältere Controller-Versionen kennen diese Abfrage nicht (Fehler -1600). Die Instanz merkt sich das, fragt beide Listen nicht mehr ab und meldet es nur im Debug. Die Liste `Anwesenheit` zeigt dann nur die bereits markierten Clients, und die Kachel zeigt keine gesperrten Clients. Nach dem Übernehmen der Einstellungen oder einem Neustart von Symcon versucht die Instanz es erneut, z. B. nach einem Update des Controllers.
+
 > [!WARNING]
 > Wird der Haken bei einem Client entfernt, löscht die Instanz beim Übernehmen dessen Anwesenheitsvariable. Archivdaten dieser Variable und Verweise darauf (z. B. in Ereignissen, Skripten oder Visualisierungen) gehen dabei verloren. Ein erneutes Setzen des Hakens legt eine neue Variable an.
 

@@ -42,6 +42,9 @@ Instanz für eine Site des Omada Controllers: Übersicht über die Geräte der S
 - Abfrage per eigenem Timer im eingestellten Intervall und zusätzlich 2 Sekunden nach jedem Ereignis, das die Omada IO per Syslog empfängt.
 - Ist die Topologie des Controllers unvollständig (fehlende Verbindungen zwischen Geräten), fordert die Instanz beim Controller einen Neuaufbau der Topologie an (höchstens alle 5 Minuten) und fragt 15 Sekunden später erneut ab.
 
+> [!NOTE]
+> SSIDs und Topologie liest die Instanz mit `api-version` `v2`. Ältere Controller-Versionen kennen diese Abfragen teilweise nicht (Fehler -1600). Die Instanz merkt sich das, überspringt die betroffene Abfrage und meldet es nur im Debug; die übrigen Werte werden weiter abgefragt. Ohne SSID-Abfrage gibt es keine WLAN-Schalter, ohne Topologie zeigt die Kachel keinen Baum. Nach dem Übernehmen der Einstellungen oder einem Neustart von Symcon versucht die Instanz es erneut.
+
 ## 2. Voraussetzungen
 
 - Symcon ab Version 8.1

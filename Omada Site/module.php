@@ -36,6 +36,7 @@ use Omada\Site\Variables;
  * @property array $AlertList Alarme für die Kachel ['open' => ungelöst, 'recent' => gelöst der letzten 24 h]
  * @property int $TopologyRefresh Zeitpunkt des zuletzt angeforderten Neuaufbaus der Topologie
  * @property int $HealthTime Zeitpunkt der letzten Health-Abfrage
+ * @property array $Unsupported Abfragen (Schlüssel aus SiteRequests), die der Controller nicht kennt (-1600)
  * @property int $ParentID ID der verbundenen Omada IO (ParentIOHelper)
  */
 class OmadaSite extends IPSModuleStrict
@@ -61,6 +62,12 @@ class OmadaSite extends IPSModuleStrict
     private const SsidPageSize = 100;
 
     /**
+     * Abfragen mit api-version v2, die ältere Controller nicht kennen (-1600, Testdaten guwen 2026-12-20).
+     * Sie werden dann übersprungen (nur Debug), die übrigen Abfragen laufen weiter.
+     */
+    private const OptionalRequests = ['ssids', 'topology'];
+
+    /**
      * Interne Funktion des SDK.
      */
     public function Create(): void
@@ -76,6 +83,7 @@ class OmadaSite extends IPSModuleStrict
         $this->AlertList = [];
         $this->TopologyRefresh = 0;
         $this->HealthTime = 0;
+        $this->Unsupported = [];
         $this->ParentID = 0;
     }
 
@@ -96,6 +104,8 @@ class OmadaSite extends IPSModuleStrict
         $this->AlertList = [];
         $this->TopologyRefresh = 0;
         $this->HealthTime = 0;
+        // Nach Änderungen (z.B. Controller aktualisiert) alle Abfragen erneut versuchen.
+        $this->Unsupported = [];
         $this->RegisterTile();
         $SiteId = $this->ReadPropertyString(Property::SiteId);
         $this->SetSummary($SiteId);
@@ -181,30 +191,40 @@ class OmadaSite extends IPSModuleStrict
         $Base = 'sites/' . $SiteId . '/';
         $Paths = $this->SiteRequests($Base);
         $Requests = [
-            [...$Paths['overview'], fn ($Result) => SiteData::OverviewValues($Result)],
+            'overview'   => [...$Paths['overview'], fn ($Result) => SiteData::OverviewValues($Result)],
             // Ungelöste Alarme zuerst: ihre IDs werden aus der 24-h-Liste herausgenommen.
-            [...$Paths['alertsOpen'], function ($Result)
+            'alertsOpen' => [...$Paths['alertsOpen'], function ($Result)
             {
                 $this->AlertList = ['open' => SiteData::AlertList($Result['data'] ?? [], $this->BufferArray('Names')), 'recent' => []];
                 return SiteData::UnresolvedValues($Result);
             }],
-            [...$Paths['alerts'], function ($Result)
+            'alerts'     => [...$Paths['alerts'], function ($Result)
             {
                 $List = $this->BufferArray('AlertList');
                 $List['recent'] = SiteData::AlertList($Result['data'] ?? [], $this->BufferArray('Names'), array_column($List['open'] ?? [], 'id'));
                 $this->AlertList = $List;
                 return SiteData::AlertValues($Result, $this->BufferArray('Names'));
             }],
-            [...$Paths['ssids'], fn ($Result) => SiteData::SsidValues($Result['data'] ?? [])],
-            [...$Paths['topology'], function ($Result) use ($Base)
+            'ssids'      => [...$Paths['ssids'], fn ($Result) => SiteData::SsidValues($Result['data'] ?? [])],
+            'topology'   => [...$Paths['topology'], function ($Result) use ($Base)
             {
                 $this->Topology = SiteData::MergeDevices(SiteData::Topology($Result, []), $this->BufferArray('Devices'));
                 $this->RefreshTopologyIfIncomplete($Base, $Result);
                 return [];
             }]
         ];
-        foreach ($Requests as [$Method, $Path, $ApiVersion, $Convert]) {
+        foreach ($Requests as $Label => [$Method, $Path, $ApiVersion, $Convert]) {
+            if (in_array($Label, $this->BufferArray('Unsupported'), true)) {
+                $this->SendDebug('Skipped', $Label . ': not supported by the controller (' . \Omada\Api\Protocol::UnsupportedPath . ')', 0);
+                continue;
+            }
             $Response = $this->RequestToIOSilent($Method, $Path, null, $ApiVersion);
+            if (in_array($Label, self::OptionalRequests, true) && \Omada\Api\Protocol::IsUnsupported($Response)) {
+                // Ältere Controller kennen die Abfrage nicht: merken, künftig überspringen, nur Debug.
+                $this->Unsupported = array_merge($this->BufferArray('Unsupported'), [$Label]);
+                $this->SendDebug('Unsupported', $Label . ': ' . $Response[Flow::Error], 0);
+                continue;
+            }
             if (array_key_exists(Flow::Error, $Response)) {
                 $this->SendDebug('Error', $Path . ': ' . $Response[Flow::Error], 0);
                 echo $Response[Flow::Error] . PHP_EOL;

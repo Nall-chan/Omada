@@ -26,9 +26,10 @@ namespace Omada
         public const Enumeration = '{52D9E126-D7D2-2CBB-5E62-4CF7BA7C5D82}';
 
         /**
-         * Vollständiges Intervall der Wertanzeige mit den Standardwerten der Konsole (Symcon 9.1).
-         * Jedes Intervall wird damit vollständig angegeben (`[...Presentation::Interval, …]`),
-         * Kernel-Versionen ohne Auffüllen fehlender Felder lehnen unvollständige Intervalle ggf. ab.
+         * Vollständiges Intervall der Wertanzeige: genau die Felder der SDK-Doku (Darstellungen/Wertanzeige),
+         * keine weiteren. Jedes Intervall wird damit vollständig angegeben (`[...Presentation::Interval, …]`).
+         * Die C++-Edition (9.1, Linux) prüft auch die Felder im JSON; zusätzliche oder falsch typisierte
+         * Felder ergeben dort `Cannot auto-convert value for parameter PresentationOptional`.
          */
         public const Interval = [
             'IntervalMinValue'   => 0,
@@ -38,8 +39,6 @@ namespace Omada
             'ConversionFactor'   => 1,
             'ColorActive'        => false,
             'ColorValue'         => -1,
-            'ContentColorActive' => false,
-            'ContentColorValue'  => -1,
             'DigitsActive'       => false,
             'DigitsValue'        => 0,
             'IconActive'         => false,
@@ -51,24 +50,22 @@ namespace Omada
         ];
 
         /**
-         * Vollständiger Eintrag in OPTIONS der Wertanzeige (Standardwerte der Konsole).
+         * Eintrag in OPTIONS der Wertanzeige (Felder der SDK-Doku) ohne `Value`:
+         * Der Typ von `Value` richtet sich nach der Variable, jeder Eintrag gibt ihn selbst an.
          */
         public const Option = [
-            'Value'              => false,
-            'Caption'            => '',
-            'IconActive'         => false,
-            'IconValue'          => '',
-            'ColorActive'        => false,
-            'ColorValue'         => -1,
-            'ContentColorActive' => false,
-            'ContentColorValue'  => -1
+            'Caption'     => '',
+            'IconActive'  => false,
+            'IconValue'   => '',
+            'ColorActive' => false,
+            'ColorValue'  => -1
         ];
 
         /**
-         * Vollständiger Eintrag in OPTIONS der Aufzählung (Standardwerte der Konsole).
+         * Eintrag in OPTIONS der Aufzählung (Felder der SDK-Doku) ohne `Value`:
+         * Der Typ von `Value` richtet sich nach der Variable, jeder Eintrag gibt ihn selbst an.
          */
         public const EnumerationOption = [
-            'Value'      => 0,
             'Caption'    => '',
             'IconActive' => false,
             'IconValue'  => '',
@@ -405,8 +402,8 @@ namespace Omada\Device
                     'PRESENTATION' => Presentation::ValuePresentation,
                     'ICON'         => 'circle-check',
                     'OPTIONS'      => [
-                        [...Presentation::Option, 'Value' => false, 'Caption' => 'Down', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Grey, 'ContentColorActive' => false],
-                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Up', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                        [...Presentation::Option, 'Value' => false, 'Caption' => 'Down', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Grey],
+                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Up', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green]
                     ]
                 ]
             ],
@@ -464,8 +461,8 @@ namespace Omada\Device
                     'PRESENTATION' => Presentation::ValuePresentation,
                     'ICON'         => 'download',
                     'OPTIONS'      => [
-                        [...Presentation::Option, 'Value' => false, 'Caption' => 'No', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => false, 'ColorValue' => -1, 'ContentColorActive' => false],
-                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Yes', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Orange, 'ContentColorActive' => false]
+                        [...Presentation::Option, 'Value' => false, 'Caption' => 'No', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => false, 'ColorValue' => -1],
+                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Yes', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Orange]
                     ]
                 ]
             ],
@@ -499,8 +496,8 @@ namespace Omada\Device
                     'PRESENTATION' => Presentation::ValuePresentation,
                     'ICON'         => 'network-wired',
                     'OPTIONS'      => [
-                        [...Presentation::Option, 'Value' => false, 'Caption' => 'Down', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Red, 'ContentColorActive' => false],
-                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Up', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                        [...Presentation::Option, 'Value' => false, 'Caption' => 'Down', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Red],
+                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Up', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green]
                     ]
                 ]
             ],
@@ -512,8 +509,8 @@ namespace Omada\Device
                     'PRESENTATION' => Presentation::ValuePresentation,
                     'ICON'         => 'globe',
                     'OPTIONS'      => [
-                        [...Presentation::Option, 'Value' => false, 'Caption' => 'Offline', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Red, 'ContentColorActive' => false],
-                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Online', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                        [...Presentation::Option, 'Value' => false, 'Caption' => 'Offline', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Red],
+                        [...Presentation::Option, 'Value' => true, 'Caption' => 'Online', 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green]
                     ]
                 ]
             ],

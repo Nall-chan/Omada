@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 include_once __DIR__ . '/stubs/autoload.php';
 require_once __DIR__ . '/../libs/OmadaLib.php';
+require_once __DIR__ . '/PresentationSchema.php';
 
 /**
  * Tests der Site-Definitionen und -Umrechnung. Beispieldaten aus Live-Antworten (Controller 6.4.0.33).
@@ -182,28 +183,8 @@ class OmadaSiteLibTest extends TestCase
 
     public function testPresentationParametersAreValid(): void
     {
-        $Known = json_decode(file_get_contents(__DIR__ . '/presentations.json'), true);
         foreach (Variables::Definitions as $Ident => $Definition) {
-            $Presentation = $Definition[Definition::Presentation];
-            $Guid = $Presentation['PRESENTATION'];
-            $Type = (string) $Definition[Definition::Type];
-            $this->assertArrayHasKey($Type, $Known[$Guid]['types'], $Ident);
-            $Group = $Known[$Guid]['types'][$Type];
-            foreach ($Presentation as $Parameter => $Value) {
-                if ($Parameter === 'PRESENTATION') {
-                    continue;
-                }
-                $this->assertTrue(in_array($Parameter, $Known[$Guid]['common'], true) || array_key_exists($Parameter, $Group), $Ident . ': unknown parameter ' . $Parameter);
-                if (is_array($Value)) {
-                    foreach ($Value as $Entry) {
-                        $this->assertSame([], array_diff(array_keys($Entry), $Group[$Parameter]), $Ident . ': unknown field in ' . $Parameter);
-                        if (in_array($Parameter, ['INTERVALS', 'OPTIONS'], true)) {
-                            // Intervalle und Optionen immer vollständig (ältere Kernel füllen fehlende Felder ggf. nicht auf).
-                            $this->assertSame([], array_diff($Group[$Parameter], array_keys($Entry)), $Ident . ': missing field in ' . $Parameter);
-                        }
-                    }
-                }
-            }
+            PresentationSchema::Check($this, (string) $Ident, $Definition[Definition::Type], $Definition[Definition::Presentation]);
         }
     }
 
@@ -219,23 +200,29 @@ class OmadaSiteLibTest extends TestCase
             }
         }
     }
-    public function testIntervalTemplateIsComplete(): void
+    public function testTemplatesMatchDocumentation(): void
     {
-        $Known = json_decode(file_get_contents(__DIR__ . '/presentations.json'), true);
-        $Fields = $Known[\Omada\Presentation::ValuePresentation]['types'][(string) VARIABLETYPE_INTEGER]['INTERVALS'];
-        $this->assertEqualsCanonicalizing($Fields, array_keys(\Omada\Presentation::Interval));
+        $Value = \Omada\Presentation::ValuePresentation;
+        PresentationSchema::Check($this, 'Interval', VARIABLETYPE_INTEGER, ['PRESENTATION' => $Value, 'INTERVALS' => [\Omada\Presentation::Interval]]);
+        // Optionen ohne `Value` (Typ je Variable): erst mit dem Wert des Eintrags vollständig, für jeden Variablentyp.
+        $this->assertArrayNotHasKey('Value', \Omada\Presentation::Option);
+        $this->assertArrayNotHasKey('Value', \Omada\Presentation::EnumerationOption);
+        PresentationSchema::Check($this, 'Option', VARIABLETYPE_BOOLEAN, ['PRESENTATION' => $Value, 'OPTIONS' => [[...\Omada\Presentation::Option, 'Value' => true]]]);
+        PresentationSchema::Check($this, 'Option', VARIABLETYPE_STRING, ['PRESENTATION' => $Value, 'OPTIONS' => [[...\Omada\Presentation::Option, 'Value' => 'a']]]);
+        foreach ([VARIABLETYPE_BOOLEAN => true, VARIABLETYPE_INTEGER => 1, VARIABLETYPE_FLOAT => 1.5, VARIABLETYPE_STRING => 'a'] as $Type => $Option) {
+            PresentationSchema::Check($this, 'EnumerationOption', $Type, ['PRESENTATION' => \Omada\Presentation::Enumeration, 'OPTIONS' => [[...\Omada\Presentation::EnumerationOption, 'Value' => $Option]]]);
+        }
     }
 
     public function testTranslatedPresentationTextsExist(): void
     {
-        $Known = json_decode(file_get_contents(__DIR__ . '/presentations.json'), true);
-        $Group = $Known[\Omada\Presentation::ValuePresentation]['types'][(string) VARIABLETYPE_INTEGER];
+        $Known = PresentationSchema::Known()[\Omada\Presentation::ValuePresentation];
         foreach (\Omada\PresentationTexts::Parameters as $Parameter) {
-            $this->assertTrue(in_array($Parameter, $Known[\Omada\Presentation::ValuePresentation]['common'], true) || array_key_exists($Parameter, $Group), $Parameter);
+            $this->assertArrayHasKey($Parameter, $Known['common'], $Parameter);
         }
         foreach (\Omada\PresentationTexts::ListFields as $List => $Fields) {
-            $Entries = ($List === 'OPTIONS') ? $Known[\Omada\Presentation::ValuePresentation]['types'][(string) VARIABLETYPE_BOOLEAN]['OPTIONS'] : $Group[$List];
-            $this->assertSame([], array_diff($Fields, $Entries), $List);
+            $Type = ($List === 'OPTIONS') ? VARIABLETYPE_BOOLEAN : VARIABLETYPE_INTEGER;
+            $this->assertSame([], array_diff($Fields, array_keys(PresentationSchema::ListFields(\Omada\Presentation::ValuePresentation, $Type, $List))), $List);
         }
     }
 }

@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 
 include_once __DIR__ . '/stubs/autoload.php';
 require_once __DIR__ . '/../libs/OmadaLib.php';
+require_once __DIR__ . '/PresentationSchema.php';
 
 /**
  * Tests der Variablendefinitionen und der Umrechnung der Gerätedaten.
@@ -599,15 +600,18 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertSame('', $Rows[2]['Type']);
     }
 
+    public function testUnsupportedClientQuery(): void
+    {
+        // Antwort der IO bei -1600 (Controller ohne POST v2 für Clients, Testdaten guwen 2026-12-20).
+        $this->assertTrue(\Omada\Api\Protocol::IsUnsupported([\Omada\Flow::Error => 'Pfad oder API-Version wird nicht unterstützt. (-1600)', \Omada\Flow::Code => -1600]));
+        $this->assertFalse(\Omada\Api\Protocol::IsUnsupported([\Omada\Flow::Error => 'Zeitüberschreitung']));
+        $this->assertFalse(\Omada\Api\Protocol::IsUnsupported([\Omada\Flow::Error => 'Request rejected by controller. (400)', \Omada\Flow::Code => 400]));
+        $this->assertFalse(\Omada\Api\Protocol::IsUnsupported([\Omada\Flow::Result => ['data' => []]]));
+    }
+
     public function testPresencePresentationAndTranslations(): void
     {
-        $Known = json_decode(file_get_contents(__DIR__ . '/presentations.json'), true);
-        $Presentation = Presence::Presentation('Absent', 'Present');
-        $Group = $Known[$Presentation['PRESENTATION']]['types']['0'];
-        foreach (json_decode($Presentation['OPTIONS'], true) as $Entry) {
-            $this->assertSame([], array_diff(array_keys($Entry), $Group['OPTIONS']));
-            $this->assertSame([], array_diff($Group['OPTIONS'], array_keys($Entry)));
-        }
+        PresentationSchema::Check($this, 'Presence', VARIABLETYPE_BOOLEAN, Presence::Presentation('Absent', 'Present'));
         $Locale = json_decode(file_get_contents(__DIR__ . '/../Omada Clients/locale.json'), true)['translations']['de'];
         foreach (['Absent', 'Present', 'Wireless', 'Wired', 'Offline', 'Not known to the controller'] as $Text) {
             $this->assertArrayHasKey($Text, $Locale, $Text);
@@ -633,34 +637,12 @@ class OmadaDeviceLibTest extends TestCase
 
     public function testPresentationParametersAreValid(): void
     {
-        $Known = json_decode(file_get_contents(__DIR__ . '/presentations.json'), true);
         $Definitions = Variables::Definitions;
         foreach (ClientVariables::Definitions as $Ident => [, , $Icon]) {
             $Definitions['Clients' . $Ident] = [Definition::Type => VARIABLETYPE_INTEGER, Definition::Presentation => ClientVariables::Presentation($Icon)];
         }
         foreach ($Definitions as $Ident => $Definition) {
-            $Presentation = $Definition[Definition::Presentation];
-            $Guid = $Presentation['PRESENTATION'];
-            $this->assertArrayHasKey($Guid, $Known, $Ident);
-            $Type = (string) $Definition[Definition::Type];
-            $this->assertArrayHasKey($Type, $Known[$Guid]['types'], $Ident . ': variable type not supported');
-            $Group = $Known[$Guid]['types'][$Type];
-            foreach ($Presentation as $Parameter => $Value) {
-                if ($Parameter === 'PRESENTATION') {
-                    continue;
-                }
-                $this->assertTrue(in_array($Parameter, $Known[$Guid]['common'], true) || array_key_exists($Parameter, $Group), $Ident . ': unknown parameter ' . $Parameter);
-                if (is_array($Value)) {
-                    $this->assertIsArray($Group[$Parameter], $Ident . ': ' . $Parameter . ' is no list');
-                    foreach ($Value as $Entry) {
-                        $this->assertSame([], array_diff(array_keys($Entry), $Group[$Parameter]), $Ident . ': unknown field in ' . $Parameter);
-                        if (in_array($Parameter, ['INTERVALS', 'OPTIONS'], true)) {
-                            // Intervalle und Optionen immer vollständig (ältere Kernel füllen fehlende Felder ggf. nicht auf).
-                            $this->assertSame([], array_diff($Group[$Parameter], array_keys($Entry)), $Ident . ': missing field in ' . $Parameter);
-                        }
-                    }
-                }
-            }
+            PresentationSchema::Check($this, (string) $Ident, $Definition[Definition::Type], $Definition[Definition::Presentation]);
         }
     }
 

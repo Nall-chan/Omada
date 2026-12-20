@@ -66,6 +66,9 @@ namespace Omada
         public const Body = 'Body';
         public const Result = 'Result';
         public const Error = 'Error';
+
+        /** Fehlercode der Open API zum Fehler (nur bei Fehlern des Controllers, sonst fehlt das Feld). */
+        public const Code = 'Code';
         public const SiteId = 'SiteId';
         public const Type = 'Type';
         public const Data = 'Data';
@@ -192,6 +195,9 @@ namespace Omada\Api
         public const AccessTokenInvalid = -44113;
         public const RefreshTokenExpired = -44114;
 
+        /** Pfad oder api-version kennt der Controller nicht (ältere Controller-Versionen). */
+        public const UnsupportedPath = -1600;
+
         /**
          * Fehlercodes laut Access Guide 6.4.0 (Englisch, Übersetzung per locale.json).
          *
@@ -270,6 +276,16 @@ namespace Omada\Api
         public const AnonymizeKeys = [
             'sn', 'serialnumber', 'devicesn', 'hwid', 'fwid', 'psk', 'pskkey', 'wpakey', 'username', 'pppoeusername', 'pppoepassword', 'imei', 'imsi', 'iccid'
         ];
+
+        /**
+         * Kennt der Controller die Abfrage nicht (-1600, z.B. ältere Controller ohne api-version v2)?
+         *
+         * @param array $Response Antwort von RequestToIOSilent (mit Flow::Code bei Fehlern des Controllers)
+         */
+        public static function IsUnsupported(array $Response): bool
+        {
+            return ($Response[\Omada\Flow::Code] ?? 0) === self::UnsupportedPath;
+        }
 
         /**
          * Wirksamer Gerätestatus (Werte von DeviceStatus) aus status und detailStatus der Geräteliste.
@@ -416,6 +432,21 @@ namespace Omada\Api
         }
 
         /**
+         * Lesbarer Text einer Syslog-Meldung des Controllers.
+         * Bedienvorgänge sendet der Controller als JSON (`{"details":{},"operation":"…"}`), davon zählt nur `operation`.
+         */
+        public static function EventText(string $Message): string
+        {
+            if (str_starts_with(ltrim($Message), '{')) {
+                $Json = json_decode($Message, true);
+                if (is_array($Json) && is_string($Json['operation'] ?? null) && ($Json['operation'] !== '')) {
+                    return $Json['operation'];
+                }
+            }
+            return $Message;
+        }
+
+        /**
          * Ermittelt die Site aus dem Host-Feld des Controllers („<Controllername>-<Sitename>“).
          *
          * @param array<string,string> $SiteMap Sitename => siteId
@@ -544,6 +575,64 @@ namespace Omada\IO
 
         /** Verzögerung des Abfragezyklus nach einem Ereignis in ms (bündelt mehrere Ereignisse). */
         public const PollDelay = 2000;
+
+        /** Zustand des Remote-Loggings einer Site aus Sicht dieser Instanz. */
+        public const TargetOff = 0;
+        public const TargetThis = 1;
+        public const TargetOther = 2;
+
+        /** Name der Liste im Formular der IO. */
+        public const TargetList = 'SyslogSites';
+
+        /**
+         * Ereignisse für Verbinden und Trennen der Clients (Keys aus sites/{s}/site/log-notification, api-version v2):
+         * LAN-Client verbunden/getrennt, WLAN-Client verbunden/getrennt. Nur aktivierte Ereignisse sendet der Controller per Syslog.
+         */
+        public const ClientEventKeys = ['L_C_CONN', 'L_C_DISCONN', 'AP_C_OK', 'W_C_DISCONN'];
+
+        /**
+         * Liefert die abgeschalteten Client-Ereignisse.
+         *
+         * @param array $EventNotifications Feld eventNotifications (key, shortMsg, enable, email, webhook)
+         *
+         * @return string[] Kurztexte (shortMsg, sonst key) der Ereignisse mit enable = false
+         */
+        public static function DisabledClientEvents(array $EventNotifications): array
+        {
+            $Disabled = [];
+            foreach ($EventNotifications as $Event) {
+                if (in_array($Event['key'] ?? '', self::ClientEventKeys, true) && (($Event['enable'] ?? true) === false)) {
+                    $Disabled[] = (string) (($Event['shortMsg'] ?? '') !== '' ? $Event['shortMsg'] : $Event['key']);
+                }
+            }
+            return $Disabled;
+        }
+
+        /**
+         * Vergleicht das Remote-Logging einer Site (`remoteLog` aus GET sites/{s}/remote-logging) mit dieser Instanz.
+         *
+         * @return int TargetOff, TargetThis oder TargetOther
+         */
+        public static function TargetState(array $RemoteLog, string $Host, int $Port): int
+        {
+            if (!($RemoteLog['enable'] ?? false)) {
+                return self::TargetOff;
+            }
+            return ((($RemoteLog['host'] ?? '') === $Host) && ((int) ($RemoteLog['port'] ?? 0) === $Port))
+                ? self::TargetThis
+                : self::TargetOther;
+        }
+
+        /**
+         * Text des Ziels für die Anzeige („Host:Port“, leer wenn aus).
+         */
+        public static function TargetText(array $RemoteLog): string
+        {
+            if (!($RemoteLog['enable'] ?? false)) {
+                return '';
+            }
+            return ($RemoteLog['host'] ?? '') . ':' . (int) ($RemoteLog['port'] ?? 0);
+        }
     }
 
     class Attribute
@@ -805,8 +894,8 @@ namespace Omada\Clients
                 'PRESENTATION' => Presentation::ValuePresentation,
                 'ICON'         => 'circle-check',
                 'OPTIONS'      => json_encode([
-                    [...Presentation::Option, 'Value' => false, 'Caption' => $Absent, 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Grey, 'ContentColorActive' => false],
-                    [...Presentation::Option, 'Value' => true, 'Caption' => $Present, 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green, 'ContentColorActive' => false]
+                    [...Presentation::Option, 'Value' => false, 'Caption' => $Absent, 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Grey],
+                    [...Presentation::Option, 'Value' => true, 'Caption' => $Present, 'IconActive' => false, 'IconValue' => '', 'ColorActive' => true, 'ColorValue' => self::Green]
                 ])
             ];
         }

@@ -32,6 +32,7 @@ use Omada\HTTP;
  * @property array $Online Online-Clients kompakt (ClientList::Online)
  * @property array $Blocked gesperrte Clients (ClientList::Blocked)
  * @property int $ParentID ID der verbundenen Omada IO (ParentIOHelper)
+ * @property bool $Unsupported Controller kennt die Client-Abfrage per POST v2 nicht (-1600): keine bekannten und gesperrten Clients
  */
 class OmadaClients extends IPSModuleStrict
 {
@@ -68,6 +69,7 @@ class OmadaClients extends IPSModuleStrict
         $this->RegisterTimer(Api::Timer, 0, 'OMADA_UpdateBlockedClients($_IPS["TARGET"]);');
         $this->Online = [];
         $this->Blocked = [];
+        $this->Unsupported = false;
         $this->ParentID = 0;
     }
 
@@ -84,6 +86,8 @@ class OmadaClients extends IPSModuleStrict
         $this->RegisterParent();
         $this->Online = [];
         $this->Blocked = [];
+        // Nach Änderungen (z.B. Controller aktualisiert) die Abfrage per POST v2 erneut versuchen.
+        $this->Unsupported = false;
         $this->RegisterTile();
         $SiteId = $this->ReadPropertyString(Property::SiteId);
         $this->SetSummary($SiteId);
@@ -247,10 +251,24 @@ class OmadaClients extends IPSModuleStrict
             echo $this->Translate('Site ID is required.') . PHP_EOL;
             return false;
         }
-        $Result = $this->RequestToIO(HTTP::POST, 'sites/' . $SiteId . '/' . Api::Clients, ['page' => 1, 'pageSize' => self::PageSize, 'scope' => Api::ScopeBlocked], 'v2');
-        if (!is_array($Result)) {
+        if ($this->Unsupported) {
+            $this->SendDebug('Blocked clients', 'not supported by the controller (' . \Omada\Api\Protocol::UnsupportedPath . ')', 0);
+            $this->SetTimerInterval(Api::Timer, 0);
             return false;
         }
+        $Response = $this->RequestToIOSilent(HTTP::POST, 'sites/' . $SiteId . '/' . Api::Clients, ['page' => 1, 'pageSize' => self::PageSize, 'scope' => Api::ScopeBlocked], 'v2');
+        if (\Omada\Api\Protocol::IsUnsupported($Response)) {
+            // Ältere Controller kennen die Abfrage nicht: merken und nicht mehr abfragen, nur Debug.
+            $this->Unsupported = true;
+            $this->SendDebug('Blocked clients', $Response[Flow::Error], 0);
+            $this->SetTimerInterval(Api::Timer, 0);
+            return false;
+        }
+        if (array_key_exists(Flow::Error, $Response)) {
+            echo $Response[Flow::Error] . PHP_EOL;
+            return false;
+        }
+        $Result = $Response[Flow::Result];
         $this->Blocked = ClientList::Blocked($Result['data'] ?? []);
         $this->PushTile();
         return true;
@@ -268,10 +286,16 @@ class OmadaClients extends IPSModuleStrict
         $Tracked = Presence::TrackedClients($this->ReadPropertyString(Property::Tracked));
         $Known = [];
         $SiteId = $this->ReadPropertyString(Property::SiteId);
-        if ($SiteId !== '') {
+        if ($this->Unsupported) {
+            $this->SendDebug('Known clients', 'not supported by the controller (' . \Omada\Api\Protocol::UnsupportedPath . ')', 0);
+        } elseif ($SiteId !== '') {
             // Alle bekannten Clients inkl. offline nur per POST mit api-version v2.
-            $Response = $this->RequestToIOSilent(HTTP::POST, 'sites/' . $SiteId . '/clients', ['page' => 1, 'pageSize' => self::PageSize, 'scope' => 0], 'v2');
-            if (array_key_exists(Flow::Error, $Response)) {
+            $Response = $this->RequestToIOSilent(HTTP::POST, 'sites/' . $SiteId . '/' . Api::Clients, ['page' => 1, 'pageSize' => self::PageSize, 'scope' => Api::ScopeAll], 'v2');
+            if (\Omada\Api\Protocol::IsUnsupported($Response)) {
+                // Ältere Controller kennen die Abfrage nicht: merken und nicht mehr abfragen, nur Debug.
+                $this->Unsupported = true;
+                $this->SendDebug('Known clients', $Response[Flow::Error], 0);
+            } elseif (array_key_exists(Flow::Error, $Response)) {
                 $this->SendDebug('Error', $Response[Flow::Error], 0);
                 $Form['actions'][] = [
                     'type'  => 'PopupAlert',

@@ -247,6 +247,49 @@ class OmadaLibTest extends TestCase
         $this->assertSame('', Omada\Api\Protocol::SiteIdFromSyslogHost('Omada Controller-Other', $Map));
     }
 
+    public function testEventText(): void
+    {
+        // Live-Mitschnitt 2026-12-20, Controller 6.4.0.33
+        $this->assertSame('Site Remote Logging configured successfully.', Protocol::EventText('{"details":{},"operation":"Site Remote Logging configured successfully."}'));
+        $Client = '[client:98-E0-81-1F-1E-6E] (IP: 192.168.201.175) went online on [ap:98-BA-5F-C3-F3-8A] with SSID "DragonHouse" on channel 1.';
+        $this->assertSame($Client, Protocol::EventText($Client));
+        // JSON ohne operation bleibt unverändert
+        $this->assertSame('{"details":{}}', Protocol::EventText('{"details":{}}'));
+        $this->assertSame('{kein json', Protocol::EventText('{kein json'));
+    }
+
+    public function testDisabledClientEvents(): void
+    {
+        $Events = [
+            ['key' => 'LOGIN_OK', 'shortMsg' => 'User Logged In', 'enable' => false, 'email' => false, 'webhook' => false],
+            ['key' => 'AP_C_OK', 'shortMsg' => 'Wireless Client Connected', 'enable' => true, 'email' => false, 'webhook' => false],
+            ['key' => 'W_C_DISCONN', 'shortMsg' => 'Wireless Client Disconnected', 'enable' => false, 'email' => false, 'webhook' => false],
+            ['key' => 'L_C_CONN', 'shortMsg' => '', 'enable' => false],
+            ['key' => 'L_C_DISCONN', 'shortMsg' => 'Wired Client Disconnected', 'enable' => true]
+        ];
+        // Fremde Keys zählen nicht, fehlender Kurztext → Key
+        $this->assertSame(['Wireless Client Disconnected', 'L_C_CONN'], Omada\IO\Syslog::DisabledClientEvents($Events));
+        $this->assertSame([], Omada\IO\Syslog::DisabledClientEvents([]));
+    }
+
+    public function testSyslogTargetState(): void
+    {
+        $Syslog = Omada\IO\Syslog::class;
+        $This = ['enable' => true, 'host' => '192.168.1.10', 'port' => 5514, 'moreClientLog' => false];
+        $this->assertSame($Syslog::TargetThis, $Syslog::TargetState($This, '192.168.1.10', 5514));
+        $this->assertSame('192.168.1.10:5514', $Syslog::TargetText($This));
+        // Anderes Symcon-System oder anderer Port
+        $this->assertSame($Syslog::TargetOther, $Syslog::TargetState($This, '192.168.1.20', 5514));
+        $this->assertSame($Syslog::TargetOther, $Syslog::TargetState($This, '192.168.1.10', 514));
+        // Ohne eigenen UDP Socket (Port 0) nie „diese Instanz“
+        $this->assertSame($Syslog::TargetOther, $Syslog::TargetState($This, '192.168.1.10', 0));
+        // Abgeschaltet oder leer
+        $Off = ['enable' => false, 'host' => '192.168.1.10', 'port' => 5514];
+        $this->assertSame($Syslog::TargetOff, $Syslog::TargetState($Off, '192.168.1.10', 5514));
+        $this->assertSame('', $Syslog::TargetText($Off));
+        $this->assertSame($Syslog::TargetOff, $Syslog::TargetState([], '192.168.1.10', 5514));
+    }
+
     public function testBuildUrls(): void
     {
         $this->assertSame(
