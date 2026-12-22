@@ -600,6 +600,36 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertSame('', $Rows[2]['Type']);
     }
 
+    /**
+     * Ersatz für POST v2 bei -1600 (Testdaten guwen 2026-12-21): Online-Clients plus bekannte Clients
+     * aus insight/clients, die nicht online sind.
+     */
+    public function testKnownClientsFallback(): void
+    {
+        $Online = [
+            ['mac' => 'aa-aa-aa-aa-aa-01', 'name' => 'NAS', 'wireless' => false, 'switchName' => 'SW', 'vendor' => 'Synology', 'deviceType' => 'Unknown'],
+            ['mac' => 'kaputt', 'name' => 'X']
+        ];
+        $Known = [
+            ['mac' => 'AA-AA-AA-AA-AA-01', 'name' => 'NAS alt', 'wireless' => false, 'block' => false],
+            ['mac' => 'AA-AA-AA-AA-AA-02', 'name' => 'Handy', 'wireless' => true, 'block' => true],
+            ['mac' => 'AA-AA-AA-AA-AA-03', 'name' => 'TV', 'wireless' => false, 'block' => false]
+        ];
+        $Merged = Presence::MergeKnown($Online, $Known);
+        $this->assertSame(['AA-AA-AA-AA-AA-01', 'AA-AA-AA-AA-AA-02', 'AA-AA-AA-AA-AA-03'], array_column($Merged, 'mac'));
+        $this->assertSame([true, false, false], array_column($Merged, 'active'));
+        // Online-Einträge bleiben vollständig (Hersteller, Switch)
+        $this->assertSame('NAS', $Merged[0]['name']);
+        $Texts = ['Wireless' => 'WLAN', 'Wired' => 'LAN', 'Offline' => 'Offline', 'Unknown' => '?'];
+        $Rows = Presence::FormRows($Merged, [], $Texts);
+        $this->assertSame(['Handy', 'NAS', 'TV'], array_column($Rows, 'Name'));
+        $this->assertSame(['Offline', 'LAN SW', 'Offline'], array_column($Rows, 'Connection'));
+        $this->assertSame('Synology', $Rows[1]['Type']);
+        // Ohne insight/clients nur die Online-Clients
+        $this->assertSame(['AA-AA-AA-AA-AA-01'], array_column(Presence::MergeKnown($Online, []), 'mac'));
+        $this->assertSame([['name' => 'Handy', 'mac' => 'AA-AA-AA-AA-AA-02']], ClientList::BlockedFromKnown($Known));
+    }
+
     public function testUnsupportedClientQuery(): void
     {
         // Antwort der IO bei -1600 (Controller ohne POST v2 für Clients, Testdaten guwen 2026-12-20).
@@ -613,7 +643,9 @@ class OmadaDeviceLibTest extends TestCase
     {
         PresentationSchema::Check($this, 'Presence', VARIABLETYPE_BOOLEAN, Presence::Presentation('Absent', 'Present'));
         $Locale = json_decode(file_get_contents(__DIR__ . '/../Omada Clients/locale.json'), true)['translations']['de'];
-        foreach (['Absent', 'Present', 'Wireless', 'Wired', 'Offline', 'Not known to the controller'] as $Text) {
+        $Form = json_decode(file_get_contents(__DIR__ . '/../Omada Clients/form.json'), true);
+        $Hint = array_values(array_filter($Form['elements'], fn ($E) => ($E['name'] ?? '') === 'OnlineOnly'))[0];
+        foreach (['Absent', 'Present', 'Wireless', 'Wired', 'Offline', 'Not known to the controller', $Hint['caption']] as $Text) {
             $this->assertArrayHasKey($Text, $Locale, $Text);
         }
     }

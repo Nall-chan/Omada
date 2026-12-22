@@ -22,6 +22,7 @@
             "Wired": "LAN",
             "Offline": "Offline",
             "Not known to the controller": "Dem Controller nicht bekannt",
+            "The controller only provides the clients that are currently online. Offline clients cannot be selected.": "Der Controller liefert nur die Clients, die gerade online sind. Clients, die offline sind, können nicht ausgewählt werden.",
             "Absent": "Abwesend",
             "Present": "Anwesend",
             "Cancel": "Abbrechen",

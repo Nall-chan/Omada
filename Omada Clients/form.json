@@ -58,6 +58,12 @@
             "values": []
         },
         {
+            "name": "OnlineOnly",
+            "type": "Label",
+            "visible": false,
+            "caption": "The controller only provides the clients that are currently online. Offline clients cannot be selected."
+        },
+        {
             "name": "ClientDetails",
             "type": "CheckBox",
             "caption": "Details of the checked clients as variables (connected to, signal, online since)"

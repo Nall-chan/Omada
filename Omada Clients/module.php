@@ -32,7 +32,8 @@ use Omada\HTTP;
  * @property array $Online Online-Clients kompakt (ClientList::Online)
  * @property array $Blocked gesperrte Clients (ClientList::Blocked)
  * @property int $ParentID ID der verbundenen Omada IO (ParentIOHelper)
- * @property bool $Unsupported Controller kennt die Client-Abfrage per POST v2 nicht (-1600): keine bekannten und gesperrten Clients
+ * @property bool $Unsupported Controller kennt die Client-Abfrage per POST v2 nicht (-1600): Ersatz über GET clients und insight/clients
+ * @property bool $KnownUnsupported Controller kennt auch GET insight/clients nicht (-1600): im Formular nur Online-Clients, keine gesperrten Clients
  */
 class OmadaClients extends IPSModuleStrict
 {
@@ -56,6 +57,9 @@ class OmadaClients extends IPSModuleStrict
      */
     private const TestDataPageSize = 50;
 
+    /** Name des Hinweises im Formular, wenn nur Online-Clients verfügbar sind. */
+    private const OnlineOnlyLabel = 'OnlineOnly';
+
     /**
      * Interne Funktion des SDK.
      */
@@ -70,6 +74,7 @@ class OmadaClients extends IPSModuleStrict
         $this->Online = [];
         $this->Blocked = [];
         $this->Unsupported = false;
+        $this->KnownUnsupported = false;
         $this->ParentID = 0;
     }
 
@@ -88,6 +93,7 @@ class OmadaClients extends IPSModuleStrict
         $this->Blocked = [];
         // Nach Änderungen (z.B. Controller aktualisiert) die Abfrage per POST v2 erneut versuchen.
         $this->Unsupported = false;
+        $this->KnownUnsupported = false;
         $this->RegisterTile();
         $SiteId = $this->ReadPropertyString(Property::SiteId);
         $this->SetSummary($SiteId);
@@ -228,7 +234,9 @@ class OmadaClients extends IPSModuleStrict
             'online'  => [HTTP::GET, $Base . '?page=1&pageSize=' . self::TestDataPageSize, null, ''],
             // Alle bekannten Clients (Formular) und gesperrte Clients (Kachel)
             'known'   => [HTTP::POST, $Base, ['page' => 1, 'pageSize' => self::TestDataPageSize, 'scope' => 0], 'v2'],
-            'blocked' => [HTTP::POST, $Base, ['page' => 1, 'pageSize' => self::TestDataPageSize, 'scope' => Api::ScopeBlocked], 'v2']
+            'blocked' => [HTTP::POST, $Base, ['page' => 1, 'pageSize' => self::TestDataPageSize, 'scope' => Api::ScopeBlocked], 'v2'],
+            // Ersatz für beide, wenn der Controller POST v2 nicht kennt (-1600)
+            'insight' => [HTTP::GET, 'sites/' . $SiteId . '/' . Api::KnownClients . '?page=1&pageSize=' . self::TestDataPageSize, null, '']
         ];
         foreach ($Requests as $Label => [$Method, $Path, $Body, $ApiVersion]) {
             $Response = $this->RequestToIOSilent($Method, $Path, $Body, $ApiVersion);
@@ -251,25 +259,33 @@ class OmadaClients extends IPSModuleStrict
             echo $this->Translate('Site ID is required.') . PHP_EOL;
             return false;
         }
-        if ($this->Unsupported) {
+        if (!$this->Unsupported) {
+            $Response = $this->RequestToIOSilent(HTTP::POST, 'sites/' . $SiteId . '/' . Api::Clients, ['page' => 1, 'pageSize' => self::PageSize, 'scope' => Api::ScopeBlocked], 'v2');
+            if (!\Omada\Api\Protocol::IsUnsupported($Response)) {
+                if (array_key_exists(Flow::Error, $Response)) {
+                    echo $Response[Flow::Error] . PHP_EOL;
+                    return false;
+                }
+                $this->Blocked = ClientList::Blocked($Response[Flow::Result]['data'] ?? []);
+                $this->PushTile();
+                return true;
+            }
+            // Ältere Controller kennen die Abfrage nicht: merken und künftig den Ersatz nutzen, nur Debug.
+            $this->Unsupported = true;
+            $this->SendDebug('Blocked clients', $Response[Flow::Error], 0);
+        }
+        // Ersatz: gesperrte Clients aus der Liste der bekannten Clients.
+        $Known = $this->RequestKnownClients($SiteId);
+        if ($Known === null) {
             $this->SendDebug('Blocked clients', 'not supported by the controller (' . \Omada\Api\Protocol::UnsupportedPath . ')', 0);
             $this->SetTimerInterval(Api::Timer, 0);
             return false;
         }
-        $Response = $this->RequestToIOSilent(HTTP::POST, 'sites/' . $SiteId . '/' . Api::Clients, ['page' => 1, 'pageSize' => self::PageSize, 'scope' => Api::ScopeBlocked], 'v2');
-        if (\Omada\Api\Protocol::IsUnsupported($Response)) {
-            // Ältere Controller kennen die Abfrage nicht: merken und nicht mehr abfragen, nur Debug.
-            $this->Unsupported = true;
-            $this->SendDebug('Blocked clients', $Response[Flow::Error], 0);
-            $this->SetTimerInterval(Api::Timer, 0);
+        if (array_key_exists(Flow::Error, $Known)) {
+            echo $Known[Flow::Error] . PHP_EOL;
             return false;
         }
-        if (array_key_exists(Flow::Error, $Response)) {
-            echo $Response[Flow::Error] . PHP_EOL;
-            return false;
-        }
-        $Result = $Response[Flow::Result];
-        $this->Blocked = ClientList::Blocked($Result['data'] ?? []);
+        $this->Blocked = ClientList::BlockedFromKnown($Known[Flow::Result]['data'] ?? []);
         $this->PushTile();
         return true;
     }
@@ -286,34 +302,51 @@ class OmadaClients extends IPSModuleStrict
         $Tracked = Presence::TrackedClients($this->ReadPropertyString(Property::Tracked));
         $Known = [];
         $SiteId = $this->ReadPropertyString(Property::SiteId);
-        if ($this->Unsupported) {
-            $this->SendDebug('Known clients', 'not supported by the controller (' . \Omada\Api\Protocol::UnsupportedPath . ')', 0);
-        } elseif ($SiteId !== '') {
-            // Alle bekannten Clients inkl. offline nur per POST mit api-version v2.
-            $Response = $this->RequestToIOSilent(HTTP::POST, 'sites/' . $SiteId . '/' . Api::Clients, ['page' => 1, 'pageSize' => self::PageSize, 'scope' => Api::ScopeAll], 'v2');
-            if (\Omada\Api\Protocol::IsUnsupported($Response)) {
-                // Ältere Controller kennen die Abfrage nicht: merken und nicht mehr abfragen, nur Debug.
-                $this->Unsupported = true;
-                $this->SendDebug('Known clients', $Response[Flow::Error], 0);
+        // Nur Online-Clients verfügbar (Controller kennt weder POST v2 noch insight/clients).
+        $OnlineOnly = false;
+        $Error = '';
+        if ($SiteId !== '') {
+            $Response = null;
+            if (!$this->Unsupported) {
+                // Alle bekannten Clients inkl. offline per POST mit api-version v2.
+                $Response = $this->RequestToIOSilent(HTTP::POST, 'sites/' . $SiteId . '/' . Api::Clients, ['page' => 1, 'pageSize' => self::PageSize, 'scope' => Api::ScopeAll], 'v2');
+                if (\Omada\Api\Protocol::IsUnsupported($Response)) {
+                    // Ältere Controller kennen die Abfrage nicht: merken und künftig den Ersatz nutzen, nur Debug.
+                    $this->Unsupported = true;
+                    $this->SendDebug('Known clients', $Response[Flow::Error], 0);
+                    $Response = null;
+                }
+            }
+            if ($Response === null) {
+                [$Known, $OnlineOnly, $Error] = $this->KnownClientsFallback($SiteId);
             } elseif (array_key_exists(Flow::Error, $Response)) {
-                $this->SendDebug('Error', $Response[Flow::Error], 0);
-                $Form['actions'][] = [
-                    'type'  => 'PopupAlert',
-                    'popup' => ['items' => [['type' => 'Label', 'caption' => $Response[Flow::Error]]]]
-                ];
+                $Error = $Response[Flow::Error];
             } else {
                 $Known = $Response[Flow::Result]['data'] ?? [];
             }
+        }
+        if ($Error !== '') {
+            $this->SendDebug('Error', $Error, 0);
+            $Form['actions'][] = [
+                'type'  => 'PopupAlert',
+                'popup' => ['items' => [['type' => 'Label', 'caption' => $Error]]]
+            ];
         }
         $Texts = [
             'Wireless' => $this->Translate('Wireless'),
             'Wired'    => $this->Translate('Wired'),
             'Offline'  => $this->Translate('Offline'),
-            'Unknown'  => $this->Translate('Not known to the controller')
+            // Ohne Liste der bekannten Clients sind fehlende überwachte Clients nur offline.
+            'Unknown'  => $this->Translate($OnlineOnly ? 'Offline' : 'Not known to the controller')
         ];
         foreach ($Form['elements'] as &$Element) {
-            if (($Element['name'] ?? '') === Property::Tracked) {
-                $Element['values'] = Presence::FormRows($Known, $Tracked, $Texts);
+            switch ($Element['name'] ?? '') {
+                case Property::Tracked:
+                    $Element['values'] = Presence::FormRows($Known, $Tracked, $Texts);
+                    break;
+                case self::OnlineOnlyLabel:
+                    $Element['visible'] = $OnlineOnly;
+                    break;
             }
         }
         unset($Element);
@@ -370,6 +403,47 @@ class OmadaClients extends IPSModuleStrict
     protected function GetTileScriptFile(): string
     {
         return dirname(__DIR__) . '/libs/tile/clients.js';
+    }
+
+    /**
+     * Bekannte Clients per GET insight/clients (Ersatz für POST v2).
+     *
+     * @return array|null Antwort der IO, null wenn auch diese Abfrage nicht unterstützt wird (-1600)
+     */
+    private function RequestKnownClients(string $SiteId): ?array
+    {
+        if ($this->KnownUnsupported) {
+            return null;
+        }
+        $Response = $this->RequestToIOSilent(HTTP::GET, 'sites/' . $SiteId . '/' . Api::KnownClients . '?page=1&pageSize=' . self::PageSize);
+        if (\Omada\Api\Protocol::IsUnsupported($Response)) {
+            $this->KnownUnsupported = true;
+            $this->SendDebug('Known clients', $Response[Flow::Error], 0);
+            return null;
+        }
+        return $Response;
+    }
+
+    /**
+     * Clients für das Formular, wenn der Controller POST v2 nicht kennt: Online-Clients plus
+     * bekannte Clients aus insight/clients (falls verfügbar, sonst nur online).
+     *
+     * @return array [Liste im Format von POST v2, nur Online-Clients?, Fehlertext]
+     */
+    private function KnownClientsFallback(string $SiteId): array
+    {
+        $Online = $this->RequestToIOSilent(HTTP::GET, 'sites/' . $SiteId . '/' . Api::Clients . '?page=1&pageSize=' . self::PageSize);
+        if (array_key_exists(Flow::Error, $Online)) {
+            return [[], false, $Online[Flow::Error]];
+        }
+        $Known = $this->RequestKnownClients($SiteId);
+        if (($Known !== null) && array_key_exists(Flow::Error, $Known)) {
+            // Online-Clients sind da; Fehler der Zusatzabfrage nur im Debug.
+            $this->SendDebug('Known clients', $Known[Flow::Error], 0);
+            $Known = null;
+        }
+        $Merged = Presence::MergeKnown($Online[Flow::Result]['data'] ?? [], $Known[Flow::Result]['data'] ?? []);
+        return [$Merged, $Known === null, ''];
     }
 
     /**

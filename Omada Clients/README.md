@@ -93,6 +93,8 @@ Die Liste `Anwesenheit` zeigt alle dem Controller bekannten Clients der Site, au
 | Hersteller / Typ | Hersteller und Gerätetyp, soweit der Controller sie kennt.                                                                                 |
 | Verbindung       | `WLAN <Access Point>`, `LAN <Switch>`, `Offline` oder `Dem Controller nicht bekannt` (Client ist markiert, aber nicht mehr im Controller). |
 
+Ältere Controller-Versionen kennen die Abfrage aller bekannten Clients nicht (Fehler -1600). Die Liste zeigt dann die Clients, die gerade online sind, und die übrigen bekannten Clients ohne Hersteller und Verbindung. Liefert der Controller auch diese nicht, enthält die Liste nur die Online-Clients, und ein Hinweis darunter weist darauf hin.
+
 Markierte Clients stehen oben in der Liste. Nach dem Übernehmen legt die Instanz für jeden markierten Client eine Statusvariable an.
 
 > [!NOTE]

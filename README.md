@@ -141,6 +141,12 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 
 ### 2. Changelog
 
+Version 0.99 Build 11:
+
+**Fehlerbehebungen**
+
+- Omada Clients: Bei Controllern, die die Abfrage aller bekannten Clients nicht kennen (Fehler -1600), blieb die Liste `Anwesenheit` im Formular leer, und die Kachel zeigte keine gesperrten Clients. Die Instanz liest dann die Online-Clients und die bekannten Clients über eine andere Abfrage. Fehlt auch diese, zeigt die Liste die Online-Clients mit einem Hinweis.
+
 Version 0.99:
 
 **Neue Funktionen und Aktionen**

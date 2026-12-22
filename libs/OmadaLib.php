@@ -678,6 +678,12 @@ namespace Omada\Clients
         public const Reconnect = 'clients/%s/reconnect';
         public const Clients = 'clients';
 
+        /**
+         * Bekannte Clients inkl. offline per GET (api v1, getGridKnownClients). Ersatz, wenn der Controller
+         * POST v2 nicht kennt (-1600): ohne Hersteller und Verbindung, aber mit Kennzeichen block.
+         */
+        public const KnownClients = 'insight/clients';
+
         /** scope der Client-Abfrage (POST, api-version v2): 0 = alle, 1 = online, 2 = offline, 3 = gesperrt. */
         public const ScopeAll = 0;
         public const ScopeBlocked = 3;
@@ -756,6 +762,16 @@ namespace Omada\Clients
             }
             usort($Result, fn ($A, $B) => strcasecmp($A['name'], $B['name']));
             return $Result;
+        }
+
+        /**
+         * Gesperrte Clients aus der Liste der bekannten Clients (GET insight/clients, Feld block).
+         *
+         * @return array Liste [name, mac]
+         */
+        public static function BlockedFromKnown(array $Known): array
+        {
+            return self::Blocked(array_filter($Known, fn ($Client) => ($Client['block'] ?? false) === true));
         }
     }
 
@@ -953,6 +969,32 @@ namespace Omada\Clients
                 }
             }
             return $Result;
+        }
+
+        /**
+         * Ersatz für POST v2 (alle bekannten Clients) bei Controllern, die ihn nicht kennen (-1600):
+         * Online-Clients (GET clients, vollständige Einträge) plus bekannte Clients aus GET insight/clients,
+         * die nicht online sind (als offline). Ergebnis im Format von POST v2 für FormRows.
+         *
+         * @param array $Online  Einträge aus GET sites/{siteId}/clients
+         * @param array $Known   Einträge aus GET sites/{siteId}/insight/clients (leer, wenn nicht verfügbar)
+         */
+        public static function MergeKnown(array $Online, array $Known): array
+        {
+            $Result = [];
+            foreach ($Online as $Client) {
+                $Mac = self::NormalizeMac((string) ($Client['mac'] ?? ''));
+                if ($Mac !== '') {
+                    $Result[$Mac] = array_merge($Client, ['mac' => $Mac, 'active' => true]);
+                }
+            }
+            foreach ($Known as $Client) {
+                $Mac = self::NormalizeMac((string) ($Client['mac'] ?? ''));
+                if (($Mac !== '') && !array_key_exists($Mac, $Result)) {
+                    $Result[$Mac] = ['mac' => $Mac, 'name' => (string) ($Client['name'] ?? $Mac), 'wireless' => (bool) ($Client['wireless'] ?? false), 'active' => false];
+                }
+            }
+            return array_values($Result);
         }
 
         /**
