@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 eval('declare(strict_types=1);namespace OmadaIO {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/BufferHelper.php') . '}');
 eval('declare(strict_types=1);namespace OmadaIO {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/DebugHelper.php') . '}');
+eval('declare(strict_types=1);namespace OmadaIO {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/ReplicationHelper.php') . '}');
 eval('declare(strict_types=1);namespace OmadaIO {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/SemaphoreHelper.php') . '}');
 
 require_once dirname(__DIR__) . '/libs/OmadaLib.php';
@@ -48,6 +49,7 @@ class OmadaIO extends IPSModuleStrict
 {
     use \OmadaIO\BufferHelper;
     use \OmadaIO\DebugHelper;
+    use \OmadaIO\ReplicationStandby;
     use \OmadaIO\Semaphore;
 
     public const IS_NotReachable = IS_EBASE + 1;
@@ -110,8 +112,9 @@ class OmadaIO extends IPSModuleStrict
     {
         //Never delete this line!
         parent::ApplyChanges();
-        // Beim Befördern zum Master ruft Symcon ApplyChanges im Status 106 auf.
-        $Promoted = $this->GetStatus() === self::IS_Standby;
+        // Beim Befördern zum Master ruft Symcon ApplyChanges im Status 106 auf. Ein noch ausstehendes Umstellen des
+        // Syslog-Ziels bleibt erhalten (Symcon verbindet im Fehlerstatus ebenfalls per ApplyChanges neu).
+        $Promoted = ($this->GetStatus() === self::IS_Standby) || $this->SyslogRetarget;
         $this->Host = '';
         $this->OmadaId = '';
         $this->ControllerVersion = '';
@@ -121,21 +124,22 @@ class OmadaIO extends IPSModuleStrict
         $this->LastIgnored = [];
         $this->SyslogRetarget = false;
         $this->SetTimerInterval(Timer::Poll, 0);
-        $this->ClearToken();
 
         // Zusammenfassung zeigt den Host auch bei geschlossener Verbindung.
         $Host = Protocol::NormalizeHost($this->ReadPropertyString(Property::Host));
         $this->SetSummary($Host);
         if (!$this->ReadPropertyBoolean(Property::Open)) {
+            $this->ClearToken();
             $this->SetStatus(IS_INACTIVE);
             return;
         }
-        // StandBy einer Replikation: keine Anmeldung, keine Anfragen (Host bleibt leer).
+        // StandBy einer Replikation: keine Anmeldung, keine Anfragen (Host bleibt leer), die Attribute kommen vom Master.
         if ($this->IsReplicationStandby()) {
             $this->SendDebug('Replication', 'standby, no connection', 0);
             $this->SetStatus(self::IS_Standby);
             return;
         }
+        $this->ClearToken();
         if (!$this->IsConfigComplete($Host)) {
             $this->SetStatus(self::IS_ConfigIncomplete);
             return;
@@ -252,7 +256,7 @@ class OmadaIO extends IPSModuleStrict
      */
     public function ReceiveData(string $JSONString): string
     {
-        if ($this->Host === '') {
+        if (($this->Host === '') || $this->IsReplicationStandby()) {
             return '';
         }
         $Data = json_decode($JSONString, true);
@@ -494,18 +498,6 @@ class OmadaIO extends IPSModuleStrict
             socket_close($Socket);
         }
         return $Address;
-    }
-
-    /**
-     * Prüft, ob dieses System Slave einer Replikation im StandBy ist.
-     * Die Funktionen gibt es nicht in jeder Symcon-Version (laut Doku nur für den internen Gebrauch).
-     */
-    private function IsReplicationStandby(): bool
-    {
-        return function_exists('IPS_IsReplicationActive')
-            && IPS_IsReplicationActive()
-            && (IPS_GetReplicationMode() === 1)
-            && !IPS_IsReplicationFailoverActive();
     }
 
     /**
@@ -763,7 +755,8 @@ class OmadaIO extends IPSModuleStrict
      */
     private function Request(string $Method, string $Path, ?array $Body = null, string $ApiVersion = ''): mixed
     {
-        if ($this->GetStatus() === self::IS_Standby) {
+        // Replikation statt Status prüfen: Eine Instanz im Fehlerstatus erhält beim Zurückstufen evtl. kein ApplyChanges.
+        if ($this->IsReplicationStandby()) {
             throw new ApiException('The instance is in standby of a replication.');
         }
         if (($this->Host === '') || ($this->OmadaId === '')) {
@@ -937,7 +930,7 @@ class OmadaIO extends IPSModuleStrict
      */
     private function Poll(): void
     {
-        if ($this->Host === '') {
+        if (($this->Host === '') || $this->IsReplicationStandby()) {
             return;
         }
         // Fehler zyklischer Abfragen immer melden (Log = Hinweis für den Nutzer, dass etwas defekt ist).

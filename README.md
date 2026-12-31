@@ -141,12 +141,14 @@ Findet Omada Controller im lokalen Netz und legt die Omada IO mit Adresse und Om
 
 ### 2. Changelog
 
+Version 0.99 Build 13:
+
+- Interne Verbesserungen
+
 Version 0.99 Build 12:
 
 **Neue Funktionen und Aktionen**
 
-- Omada IO: Auf einem Slave im StandBy einer Replikation meldet sich die IO nicht am Controller an und sendet keine Anfragen (Status 106 `StandBy (Replikation)`).
-- Omada IO: Nach dem Befördern zum Master stellt die IO das Syslog-Ziel der Sites vom bisherigen Master auf die eigene Adresse um.
 - Omada Switch, Omada Switch ES, Omada Gateway: Neue Port-Variablen heißen nach dem Portnamen im Controller, z. B. `Kamera PoE` statt `Port 1 PoE`. Der Schalter „Port aktiv“ heißt nur wie der Port. Vorhandene Variablen behalten ihren Namen.
 - Omada Switch, Omada Switch ES, Omada Gateway: Neues Panel „Namen der Port-Variablen“ mit Präfix, Portnummer, Typ und Suffix. Mit der Option „Variablen automatisch umbenennen“ (Standard aus) folgen auch vorhandene Port-Variablen dem Portnamen im Controller, selbst vergebene Namen werden dabei überschrieben.
 - Omada Switch, Omada Switch ES, Omada AP: Neue Schaltfläche `Jetzt abfragen` und Funktion `OMADA_Update`, lesen Zustand, Konfiguration und Clients des Geräts sofort.

@@ -339,9 +339,9 @@ class OmadaLibTest extends TestCase
 
     public function testReplicationStandby(): void
     {
-        // Im StandBy einer Replikation verbindet sich die IO nicht (Status 106). Die Replikationsfunktionen fehlen in den Stubs.
+        // Im StandBy einer Replikation verbindet sich die IO nicht (Status 106). Verhalten: ReplicationTest.
         $Code = file_get_contents(__DIR__ . '/../Omada IO/module.php');
-        $this->assertStringContainsString("function_exists('IPS_IsReplicationActive')", $Code);
+        $this->assertStringContainsString('/libs/helper/ReplicationHelper.php', $Code);
         $this->assertStringNotContainsString('IS_STANDBY', $Code, 'Kernel-Konstante nicht in jeder Version vorhanden');
         // StandBy erst nach der Prüfung auf "Open" (geschlossen bleibt 104) und vor dem Verbinden.
         $Apply = substr($Code, strpos($Code, 'public function ApplyChanges'), 2500);
