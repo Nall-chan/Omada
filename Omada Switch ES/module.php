@@ -18,6 +18,14 @@ require_once dirname(__DIR__) . '/libs/OmadaDevice.php';
 class OmadaAgileSeriesSwitch extends \Omada\OmadaSwitchBase
 {
     /**
+     * Interne Funktion des SDK.
+     */
+    public function GetConfigurationForm(): string
+    {
+        return $this->FormWithNamePreview(__DIR__ . '/form.json');
+    }
+
+    /**
      * Pfad der Port-Konfiguration.
      */
     protected function InfoPath(): string

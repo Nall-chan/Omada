@@ -115,6 +115,7 @@ Welche Funktionen über die Open API erlaubt sind, legt die Rolle des Zugangs im
 | ---- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | 102  | Verbunden                               | Anmeldung erfolgreich, die Abfragen laufen                                                                           |
 | 104  | Schnittstelle geschlossen               | Eigenschaft `Öffnen` ist ausgeschaltet                                                                               |
+| 106  | StandBy (Replikation)                   | Dieses System ist Slave einer Replikation im StandBy. Die Instanz meldet sich nicht am Controller an und sendet keine Anfragen |
 | 201  | Controller nicht erreichbar             | Der Controller antwortet nicht oder liefert eine ungültige Antwort                                                   |
 | 202  | Zugriff verweigert, Zugangsdaten prüfen | Der Controller lehnt die Zugangsdaten ab                                                                             |
 | 203  | Konfiguration unvollständig             | Adresse fehlt bzw. beginnt nicht mit `http://` oder `https://`, die Omada-ID fehlt oder die Zugangsdaten der gewählten Anmeldung fehlen |
@@ -147,6 +148,9 @@ Der Controller sendet nur Ereignisse, die unter `Protokolle` > `Protokolleinstel
 > Eine Site kann nur ein Syslog-Ziel haben. Sind mehrere Symcon-Systeme mit demselben Controller verbunden, erhält nur das System die Ereignisse, das zuletzt `Syslog am Controller einrichten` ausgeführt hat.
 
 `Syslog am Controller entfernen` schaltet das Remote-Logging aller Sites ab, die an diese Symcon-Adresse senden.
+
+> [!NOTE]
+> Replikation: Die IO merkt sich das zuletzt eingerichtete Syslog-Ziel. Wird ein Slave zum Master befördert (Status wechselt von StandBy auf Verbunden), stellt die IO alle Sites, die noch an dieses Ziel (den bisherigen Master) senden, auf die eigene Adresse um und vermerkt das im Log. Andere Ziele bleiben unverändert. Ist der Controller beim Befördern nicht erreichbar, holt die IO das Umstellen bei der nächsten erfolgreichen Verbindung nach.
 
 > [!IMPORTANT]
 > Die Einrichtung überschreibt eine bereits vorhandene Remote-Logging-Einstellung der Sites. Die zusätzlichen Verbindungsprotokolle der Geräte (`moreClientLog`) bleiben dabei ausgeschaltet, da sie mehrere Meldungen pro Sekunde erzeugen.

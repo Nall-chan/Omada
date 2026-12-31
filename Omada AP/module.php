@@ -60,6 +60,14 @@ class OmadaAP extends \Omada\OmadaDevice
     }
 
     /**
+     * Fragt alle Daten sofort ab (Button „Jetzt abfragen“), statt auf die nächste Abfrage zu warten.
+     */
+    public function Update(): bool
+    {
+        return $this->ReadNow();
+    }
+
+    /**
      * Daten der Kachel.
      */
     protected function GetTileData(): array

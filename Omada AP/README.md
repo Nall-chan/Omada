@@ -89,6 +89,7 @@ IPS_ApplyChanges(12345);
 
 | Schaltfläche       | Funktion                                                       |
 | ------------------ | -------------------------------------------------------------- |
+| Jetzt abfragen | Liest Zustand, Konfiguration und Clients des Geräts sofort (`OMADA_Update($id)`) |
 | Ortung ein         | Schaltet die Ortung ein (`OMADA_Locate($id, true)`).           |
 | Ortung aus         | Schaltet die Ortung aus (`OMADA_Locate($id, false)`).          |
 | Gerät neu starten  | Startet den Access Point nach einer Sicherheitsabfrage neu (`OMADA_Reboot($id)`). |
@@ -237,6 +238,18 @@ OMADA_SetLed(12345, 2);
 ```
 
 ---
+
+```php
+bool OMADA_Update(integer $InstanzID);
+```
+
+Liest alle Daten des Geräts sofort über die Omada IO vom Controller: Zustand, Funkbänder, Clients und die Gerätekonfiguration wie `OMADA_UpdateConfig`. Entspricht der Schaltfläche `Jetzt abfragen`. Andere Instanzen werden dabei nicht aktualisiert. Rückgabe `true` bei Erfolg.
+
+Beispiel:
+
+```php
+OMADA_Update(12345);
+```
 
 ```php
 bool OMADA_UpdateConfig(integer $InstanzID);

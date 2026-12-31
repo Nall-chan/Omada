@@ -109,10 +109,7 @@ namespace Omada
                     $this->UpdateDevice($List);
                     break;
                 case Flow::TypeClients:
-                    if ($this->GetStatus() === IS_ACTIVE) {
-                        $this->WriteValues($this->ClientCountValues($List));
-                        $this->ClientsUpdated($List);
-                    }
+                    $this->UpdateClients($List);
                     break;
             }
             return '';
@@ -287,6 +284,37 @@ namespace Omada
             }
             $this->WriteValues(DeviceData::LedValues(['ledSetting' => $Mode]));
             $this->RefreshTile();
+            return true;
+        }
+
+        /**
+         * Liest alle Daten des Geräts sofort über die IO: Geräteliste, Gerätekonfiguration und Client-Liste.
+         * Andere Instanzen und der Abfragezyklus der IO bleiben unberührt.
+         */
+        protected function ReadNow(): bool
+        {
+            if (!$this->CheckConfiguration()) {
+                return false;
+            }
+            $Devices = $this->ReadSiteList('devices');
+            if ($Devices === null) {
+                return false;
+            }
+            $this->UpdateDevice($Devices);
+            if ($this->MissingCount > 0) {
+                echo $this->Translate('Device not found on the controller') . PHP_EOL;
+                return false;
+            }
+            if (!$this->UpdateConfig()) {
+                return false;
+            }
+            // Portnamen und PoE-Einstellung sind erst jetzt aktuell: Werte und Namen der Port-Variablen damit abgleichen.
+            $this->UpdateDevice($Devices);
+            $Clients = $this->ReadSiteList('clients');
+            if ($Clients === null) {
+                return false;
+            }
+            $this->UpdateClients($Clients);
             return true;
         }
 
@@ -494,6 +522,38 @@ namespace Omada
         }
 
         /**
+         * Übernimmt die Client-Liste der Site.
+         */
+        private function UpdateClients(array $Clients): void
+        {
+            if ($this->GetStatus() === IS_ACTIVE) {
+                $this->WriteValues($this->ClientCountValues($Clients));
+                $this->ClientsUpdated($Clients);
+            }
+        }
+
+        /**
+         * Liest eine Liste der Site (alle Seiten) über die IO.
+         *
+         * @return array|null null bei Fehler (Meldung ist ausgegeben)
+         */
+        private function ReadSiteList(string $List): ?array
+        {
+            $Items = [];
+            $Page = 1;
+            do {
+                $Result = $this->RequestToIO(HTTP::GET, $this->SitePath() . $List . '?page=' . $Page . '&pageSize=' . DeviceConfig::ListPageSize);
+                if (!is_array($Result)) {
+                    return null;
+                }
+                $Data = $Result['data'] ?? [];
+                $Items = array_merge($Items, $Data);
+                $Page++;
+            } while ((count($Data) > 0) && (count($Items) < (int) ($Result['totalRows'] ?? 0)));
+            return $Items;
+        }
+
+        /**
          * Pfad des Geräts für Befehle (Reboot, Locate).
          */
         private function DevicePath(): string
@@ -556,12 +616,13 @@ namespace Omada
      * @property array $PortNames Port => Name aus der Port-Konfiguration
      * @property int[] $ControllerPorts Ports, an denen der Controller hängt (aus der Topologie)
      * @property int[] $LagPorts Ports in einem LAG laut Port-Konfiguration (ohne Nummer)
-     * @property array $PortInfo Port => [speed, duplex, phys, lag, lagPorts, lagType] (DeviceData::SwitchPortInfo)
+     * @property array $PortInfo Port => [code, speed, duplex, phys, lag, lagPorts, lagType] (DeviceData::SwitchPortInfo)
      * @property array $PortState Port => [link, poe, rx, tx, enable, poeEnable] für die Kachel (unabhängig von den Variablen)
      */
     abstract class OmadaSwitchBase extends OmadaDevice
     {
         use Tile;
+        use PortNaming;
 
         /** Texte des Kachel-Skripts (libs/tile/switch.js). */
         private const TileTexts = ['Speed', 'half duplex', 'Type', 'WAN', 'LAN', 'USB', 'Combo', 'LAG', 'Ports %s', 'Static', 'Receive', 'Transmit', 'Port %d', 'Connected', 'Port active', 'Port inactive', 'Disable port', 'Enable port', 'PoE on', 'Switch PoE off', 'Switch PoE on', 'Protected: connection to the controller or entered as protected port', 'Link', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'PoE', 'PoE off', 'Off', 'On', 'Site setting', 'LED', 'Reboot', 'Reboot the switch?', 'No link', 'Unknown', 'Ports up', 'CPU', 'Memory', 'Clients', 'No port data yet', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'Ports'];
@@ -575,10 +636,12 @@ namespace Omada
             parent::Create();
             $this->RegisterPropertyBoolean(Property::PortTraffic, false);
             $this->RegisterPropertyBoolean(Property::PortLink, false);
+            $this->RegisterPropertyBoolean(Property::PortSpeed, false);
             $this->RegisterPropertyBoolean(Property::PortPoe, false);
             $this->RegisterPropertyBoolean(Property::PortSwitch, false);
             $this->RegisterPropertyBoolean(Property::PortPoeSwitch, false);
             $this->RegisterPropertyString(Property::ProtectedPorts, '');
+            $this->RegisterNameOptions();
             $this->PortState = [];
             $this->ControllerPorts = [];
             $this->PoePorts = [];
@@ -615,7 +678,7 @@ namespace Omada
          */
         public function RequestAction(string $Ident, mixed $Value): void
         {
-            if ($this->ProcessTileAction($Ident, $Value)) {
+            if ($this->ProcessTileAction($Ident, $Value) || $this->ProcessNamePreview($Ident, $Value)) {
                 return;
             }
             if ($Ident === Tile\Action::PoeRecovery) {
@@ -631,6 +694,14 @@ namespace Omada
                 return;
             }
             parent::RequestAction($Ident, $Value);
+        }
+
+        /**
+         * Fragt alle Daten sofort ab (Button „Jetzt abfragen“), statt auf die nächste Abfrage zu warten.
+         */
+        public function Update(): bool
+        {
+            return $this->ReadNow();
         }
 
         /**
@@ -910,6 +981,18 @@ namespace Omada
         }
 
         /**
+         * Portname aus der Port-Konfiguration; null, solange sie noch nicht gelesen wurde.
+         */
+        protected function PortName(int $Port): ?string
+        {
+            $Names = $this->PortNames;
+            if (!is_array($Names) || (count($Names) === 0)) {
+                return null;
+            }
+            return trim((string) ($Names[$Port] ?? ''));
+        }
+
+        /**
          * Geschützte Ports: Controller-Port aus der Topologie und Eigenschaft „Geschützte Ports“.
          *
          * @return int[]
@@ -989,7 +1072,7 @@ namespace Omada
             }
             $this->PoeOff = $PoeOff;
             $this->PortState = DeviceData::UpdatePortState(is_array($this->PortState) ? $this->PortState : [], $Config['Values']);
-            $this->WriteValues(DeviceData::FilterPortValues($Config['Values'], $this->PortOptionStates()));
+            $this->WriteValues(DeviceData::FilterPortValues($Config['Values'] + DeviceData::PortSpeedValues($this->PortInfo), $this->PortOptionStates()));
             // Controller-Port aus der Topologie (optionale Zusatzabfrage: Fehler nur im Debug)
             $Topology = $this->RequestToIOSilent(HTTP::GET, $this->SitePath() . SwitchConfig::TopologyPath, null, 'v2');
             if (isset($Topology[Flow::Result]) && is_array($Topology[Flow::Result])) {

@@ -9,6 +9,7 @@ use Omada\Device\Definition;
 use Omada\Device\DeviceData;
 use Omada\Device\Property;
 use Omada\Device\Variables;
+use Omada\PortName;
 use PHPUnit\Framework\TestCase;
 
 include_once __DIR__ . '/stubs/autoload.php';
@@ -102,6 +103,9 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertTrue($Values['Port1Link'][2]);
         $this->assertFalse($Values['Port5Link'][2]);
         $this->assertEqualsWithDelta(5.7, $Values['Port1Poe'][2], 0.001);
+        // Ohne Link steht die Geschwindigkeit sofort auf 0, mit Link kommt sie aus der Port-Übersicht
+        $this->assertSame(0, $Values['Port5Speed'][2]);
+        $this->assertArrayNotHasKey('Port1Speed', $Values);
         // Port ohne PoE-Felder bekommt keine PoE-Variable, ohne Option keine Raten.
         $this->assertArrayNotHasKey('Port5Poe', $Values);
         $this->assertArrayNotHasKey('Port1Rx', $Values);
@@ -245,6 +249,9 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertSame(['Port2Link', 'Port3Link', 'Port5Link', 'Port6Link'], array_keys($Values));
         $this->assertTrue($Values['Port2Link'][2]);
         $this->assertFalse($Values['Port3Link'][2]);
+        // Geschwindigkeit als Rohwert für WAN und LAN (ohne USB), ohne Link 0 (der Controller meldet dort 1)
+        $Values = DeviceData::GatewayPortValues($List, [Property::PortSpeed => true]);
+        $this->assertSame(['Port1Speed' => 0, 'Port2Speed' => 5, 'Port3Speed' => 0, 'Port4Speed' => 2, 'Port5Speed' => 3, 'Port6Speed' => 0], array_map(fn ($Value) => $Value[2], $Values));
         // Ohne gewählte Option keine Variablen
         $this->assertSame([], DeviceData::GatewayPortValues($List, []));
         // Schalter: Port aktiv nur mit status in der Konfiguration, PoE nur mit poeMode, Internetverbindung nur für WAN mit internetState
@@ -276,6 +283,167 @@ class OmadaDeviceLibTest extends TestCase
         // Unbekannter Link legt keine Link-Variable an
         $Values = DeviceData::GatewayPortValues($List, [Property::PortLink => true]);
         $this->assertSame([], $Values);
+        $this->assertSame(['Port1Speed', 'Port4Speed'], array_keys(DeviceData::GatewayPortValues([['port' => 1, 'kind' => 'wan', 'link' => false, 'code' => 0], $ByPort[4], $ByPort[5]], [Property::PortSpeed => true])));
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('PortNameCases')]
+    public function testPortNamePattern(array $Options, array $Expected): void
+    {
+        $Names = [];
+        foreach (['Kamera', 'Port5', ''] as $PortName) {
+            foreach (['%s aktiv' => true, '%s PoE' => false] as $Label => $IsActive) {
+                $Names[] = PortName::Build($Label, $IsActive, 5, $PortName, $Options + Property::NameOptions);
+            }
+        }
+        $this->assertSame($Expected, $Names);
+    }
+
+    public static function PortNameCases(): array
+    {
+        // Je Fall: Port „Kamera“, Port „Port5“ (Standardname des Controllers, gilt als Portname), Port ohne Namen
+        return [
+            'Standard'    => [[], ['Kamera', 'Kamera PoE', 'Port5', 'Port5 PoE', 'Port 5', 'Port 5 PoE']],
+            'Nummer'      => [[Property::NameNumber => true], ['5 Kamera', '5 Kamera PoE', '5 Port5', '5 Port5 PoE', 'Port 5', 'Port 5 PoE']],
+            'Präfix Port' => [[Property::NamePrefix => 'Port ', Property::NameNumber => true], ['Port 5 Kamera', 'Port 5 Kamera PoE', 'Port 5 Port5', 'Port 5 Port5 PoE', 'Port 5', 'Port 5 PoE']],
+            'mit aktiv'   => [[Property::NameOmitActive => false], ['Kamera aktiv', 'Kamera PoE', 'Port5 aktiv', 'Port5 PoE', 'Port 5 aktiv', 'Port 5 PoE']],
+            'ohne Typ'    => [[Property::NameType => false], ['Kamera', 'Kamera', 'Port5', 'Port5', 'Port 5', 'Port 5 PoE']],
+            'Suffix'      => [[Property::NameSuffix => ' (Keller)'], ['Kamera (Keller)', 'Kamera PoE (Keller)', 'Port5 (Keller)', 'Port5 PoE (Keller)', 'Port 5 (Keller)', 'Port 5 PoE (Keller)']]
+        ];
+    }
+
+    public function testRenamePortVariables(): void
+    {
+        IPS\Kernel::reset();
+        $Writer = new class() {
+            use Omada\VariableWriter {
+                WriteValues as public;
+            }
+            public ?string $Name = null;
+            public bool $Rename = false;
+            public array $IDs = [];
+            public array $Written = [];
+
+            protected function VariableDefinitions(): array
+            {
+                return Variables::Definitions;
+            }
+
+            protected function PortName(int $Port): ?string
+            {
+                return $this->Name;
+            }
+
+            protected function RenameVariables(): bool
+            {
+                return $this->Rename;
+            }
+
+            private function FindIDForIdent(string $Ident): int
+            {
+                return $this->IDs[$Ident] ?? 0;
+            }
+
+            private function Translate(string $Text): string
+            {
+                return $Text;
+            }
+
+            private function SendDebug(string $Message, mixed $Data, int $Format): void
+            {
+            }
+
+            private function EnableAction(string $Ident): void
+            {
+            }
+
+            private function SetValue(string $Ident, mixed $Value): void
+            {
+                $this->Written[$Ident] = $Value;
+            }
+
+            private function RegisterVariableBoolean(string $Ident, string $Name, array $Presentation, int $Position): void
+            {
+                // Wie Symcon: Der Name gilt nur beim Anlegen.
+                if (!isset($this->IDs[$Ident])) {
+                    $this->IDs[$Ident] = IPS_CreateVariable(VARIABLETYPE_BOOLEAN);
+                    IPS_SetName($this->IDs[$Ident], $Name);
+                }
+            }
+        };
+        $Values = ['Port5Enable' => [Variables::PortEnable, 5, true], 'Port5PoeEnable' => [Variables::PortPoeEnable, 5, true]];
+        $Names = fn (): array => array_map('IPS_GetName', array_values($Writer->IDs));
+
+        // Portname noch unbekannt: nichts anlegen
+        $Writer->WriteValues($Values);
+        $this->assertSame([], $Writer->IDs);
+
+        // Neue Variablen nach dem Portnamen, auch bei ausgeschalteter Option
+        $Writer->Name = 'Port5';
+        $Writer->WriteValues($Values);
+        $this->assertSame(['Port5', 'Port5 PoE'], $Names());
+
+        // Option aus: kein Name wird geändert
+        $Writer->Name = 'Kamera';
+        IPS_SetName($Writer->IDs['Port5Enable'], 'Mein Tor');
+        $Writer->WriteValues($Values);
+        $this->assertSame(['Mein Tor', 'Port5 PoE'], $Names());
+
+        // Option an: alle folgen dem Portnamen, auch selbst benannte
+        $Writer->Rename = true;
+        $Writer->WriteValues($Values);
+        $this->assertSame(['Kamera', 'Kamera PoE'], $Names());
+
+        // Portname (nach „Übernehmen“) unbekannt: Name bleibt, Wert wird geschrieben
+        $Writer->Name = null;
+        $Writer->WriteValues(['Port5Enable' => [Variables::PortEnable, 5, false]]);
+        $this->assertSame(['Kamera', 'Kamera PoE'], $Names());
+        $this->assertFalse($Writer->Written['Port5Enable']);
+    }
+
+    public function testNamePanel(): void
+    {
+        $Default = array_keys(Property::NameOptions);
+        foreach (['Omada Switch', 'Omada Switch ES', 'Omada Gateway'] as $Module) {
+            $Elements = json_decode(file_get_contents(__DIR__ . '/../' . $Module . '/form.json'), true)['elements'];
+            $Panel = array_pop($Elements);
+            // Letztes Element, zugeklappt; der Umbenennen-Schalter steht nur im Panel
+            $this->assertSame(['ExpansionPanel', Property::NamePanel], [$Panel['type'], $Panel['name']], $Module);
+            $this->assertArrayNotHasKey('expanded', $Panel, $Module);
+            $this->assertNotContains(Property::RenameVariables, array_column($Elements, 'name'), $Module);
+            $this->assertSame([Property::RenameVariables, ...$Default, Property::NamePreview], array_column($Panel['items'], 'name'), $Module);
+            $Texts = ['Example: port 7 with the name "Camera" becomes:', 'Camera', 'Port 8 without a name becomes:', $Panel['caption']];
+            foreach ($Panel['items'] as $Item) {
+                if (in_array($Item['name'] ?? '', $Default, true)) {
+                    foreach ($Default as $Option) {
+                        $this->assertStringContainsString("'" . $Option . "' => \$" . $Option, $Item['onChange'], $Module);
+                    }
+                }
+                if ($Item['caption'] !== '') {
+                    $Texts[] = $Item['caption'];
+                }
+            }
+            $Locale = json_decode(file_get_contents(__DIR__ . '/../' . $Module . '/locale.json'), true)['translations']['de'];
+            foreach ($Texts as $Text) {
+                $this->assertArrayHasKey($Text, $Locale, $Module);
+            }
+        }
+        // Jede Port-Variable hat eine Beschriftung aus Platzhalter und Typ
+        foreach (Variables::Definitions as $Template => $Definition) {
+            if (str_starts_with($Template, 'Port%d')) {
+                $this->assertStringStartsWith('%s ', $Definition[Definition::Name], $Template);
+            }
+        }
+    }
+
+    public function testQueryNowButton(): void
+    {
+        foreach (['Omada AP', 'Omada Switch', 'Omada Switch ES'] as $Module) {
+            $Button = json_decode(file_get_contents(__DIR__ . '/../' . $Module . '/form.json'), true)['actions'][0];
+            $this->assertSame(['Query now', 'OMADA_Update($id);'], [$Button['caption'], $Button['onClick']], $Module);
+            $Locale = json_decode(file_get_contents(__DIR__ . '/../' . $Module . '/locale.json'), true)['translations']['de'];
+            $this->assertArrayHasKey('Query now', $Locale, $Module);
+            $this->assertArrayHasKey('Device not found on the controller', $Locale, $Module);
+        }
     }
 
     public function testPortTileTexts(): void
@@ -320,15 +488,30 @@ class OmadaDeviceLibTest extends TestCase
         ];
         $Info = DeviceData::SwitchPortInfo($Ports, $Mac);
         $this->assertSame([1, 4, 5, 9, 10, 11], array_keys($Info));
-        $this->assertSame(['speed' => 100, 'duplex' => 2, 'phys' => 0, 'lag' => null, 'lagPorts' => [], 'lagType' => null], $Info[1]);
+        $this->assertSame(['code' => 2, 'speed' => 100, 'duplex' => 2, 'phys' => 0, 'lag' => null, 'lagPorts' => [], 'lagType' => null], $Info[1]);
         $this->assertSame(1000, $Info[4]['speed']);
         // Ohne Link keine Geschwindigkeit und kein Halbduplex
         $this->assertSame([null, null, 3], [$Info[5]['speed'], $Info[5]['duplex'], $Info[5]['phys']]);
-        $this->assertSame(['speed' => 10000, 'duplex' => 2, 'phys' => 1, 'lag' => 2, 'lagPorts' => [9, 10], 'lagType' => 2], $Info[9]);
+        $this->assertSame(['code' => 5, 'speed' => 10000, 'duplex' => 2, 'phys' => 1, 'lag' => 2, 'lagPorts' => [9, 10], 'lagType' => 2], $Info[9]);
         $this->assertSame([2, [9, 10], null], [$Info[10]['lag'], $Info[10]['lagPorts'], $Info[10]['lagType']]);
         // Fehlende Angaben bleiben unbekannt
         $this->assertSame([null, null, null], [$Info[11]['speed'], $Info[11]['duplex'], $Info[11]['phys']]);
         $this->assertSame([], DeviceData::SwitchPortInfo([], $Mac));
+        // Variablen: Rohwert, ohne Link 0 (gemeldet wird 1), unbekannt legt keine an
+        $Values = DeviceData::PortSpeedValues($Info);
+        $this->assertSame(['Port1Speed' => 2, 'Port4Speed' => 3, 'Port5Speed' => 0, 'Port9Speed' => 5, 'Port10Speed' => 5], array_map(fn ($Value) => $Value[2], $Values));
+    }
+
+    public function testPortSpeedPresentationMatchesTile(): void
+    {
+        // Je Rohwert ein Intervall, Text wie OT.speed (tile.js), Farbe wie P.slow (ports.js): unter 1 Gbit/s orange
+        $Intervals = array_column(Variables::Definitions[Variables::PortSpeed][Definition::Presentation]['INTERVALS'], null, 'IntervalMinValue');
+        $this->assertSame(array_merge([0], array_keys(Omada\Api\Protocol::LinkSpeeds)), array_keys($Intervals));
+        foreach (Omada\Api\Protocol::LinkSpeeds as $Code => $Speed) {
+            $this->assertSame($Code, $Intervals[$Code]['IntervalMaxValue']);
+            $this->assertSame($Speed < 1000 ? $Speed . ' Mbit/s' : $Speed / 1000 . ' Gbit/s', $Intervals[$Code]['ConstantValue']);
+            $this->assertSame($Speed < 1000 ? $Intervals[1]['ColorValue'] : $Intervals[3]['ColorValue'], $Intervals[$Code]['ColorValue']);
+        }
     }
 
     public function testSwitchPortInfoRealLag(): void
@@ -347,7 +530,7 @@ class OmadaDeviceLibTest extends TestCase
         $this->assertSame([10, 1], [$Info[7]['speed'], $Info[7]['duplex']]);
         $this->assertSame([null, null], [$Info[8]['speed'], $Info[8]['duplex']]);
         foreach ([9, 10] as $Port) {
-            $this->assertSame(['speed' => 10000, 'duplex' => 2, 'phys' => 1, 'lag' => 1, 'lagPorts' => [9, 10], 'lagType' => 4], $Info[$Port]);
+            $this->assertSame(['code' => 5, 'speed' => 10000, 'duplex' => 2, 'phys' => 1, 'lag' => 1, 'lagPorts' => [9, 10], 'lagType' => 4], $Info[$Port]);
         }
     }
 

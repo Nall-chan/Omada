@@ -35,7 +35,7 @@ Instanz für einen Switch der Omada Agile Series (ES), der von einem TP-Link Oma
 
 - Zustand, CPU- und Speicherauslastung, Startzeit, Firmware, IP-Adresse und Anzahl der verbundenen Clients des Switches.
 - PoE-Leistung des ganzen Switches und je Port.
-- Verbindungszustand (Link) je Port, optional Empfangs- und Senderate je Port.
+- Verbindungszustand (Link) je Port, optional Geschwindigkeit sowie Empfangs- und Senderate je Port.
 - Ports aktivieren und deaktivieren, PoE je Port ein- und ausschalten.
 - Schutz vor dem Abschalten des Ports, an dem der Omada Controller hängt, sowie frei wählbarer weiterer Ports (z. B. Uplink).
 - LED-Einstellung, Ortung (blinkende LED) und Neustart des Switches.
@@ -79,18 +79,46 @@ Alternativ kann die Instanz unter `Instanz hinzufügen` über den Hersteller `TP
 | --------------------------------------------------------- | -------------- | ------- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
 | Site-ID                                                   | SiteId         | string  |              | ID der Site im Omada Controller (trägt der Konfigurator ein)                                                      |
 | MAC-Adresse des Geräts                                    | MAC            | string  |              | MAC-Adresse des Switches, z. B. `AA-BB-CC-DD-EE-FF` (Trennzeichen `-` oder `:`)                                   |
+| Link je Port als Variablen | PortLink | boolean | false | Variable `<Portname> Verbindung` je Port |
+| Geschwindigkeit je Port als Variablen | PortSpeed | boolean | false | Variable `<Portname> Geschwindigkeit` je Port |
+| PoE-Leistung je Port als Variablen | PortPoe | boolean | false | Variable `<Portname> PoE-Leistung` je PoE-Port |
 | Empfangs- und Senderate je Port als Variablen             | PortTraffic    | boolean | false        | Legt je Port zusätzlich Variablen für Empfangs- und Senderate an                                                  |
-| Link je Port als Variablen | PortLink | boolean | false | Variable `Port n Verbindung` je Port |
-| PoE-Leistung je Port als Variablen | PortPoe | boolean | false | Variable `Port n PoE-Leistung` je PoE-Port |
-| Schalter „Port aktiv“ je Port als Variablen | PortSwitch | boolean | false | Schaltbare Variable `Port n aktiv` je Port |
-| Schalter „PoE“ je Port als Variablen | PortPoeSwitch | boolean | false | Schaltbare Variable `Port n PoE` je PoE-Port |
+| Schalter „Port aktiv“ je Port als Variablen | PortSwitch | boolean | false | Schaltbare Variable `<Portname>` je Port |
+| Schalter „PoE“ je Port als Variablen | PortPoeSwitch | boolean | false | Schaltbare Variable `<Portname> PoE` je PoE-Port |
 | Geschützte Ports (nicht abschaltbar, z. B. Uplink: 8, 10) | ProtectedPorts | string  |              | Portnummern, die sich nicht deaktivieren lassen, getrennt durch Komma, Semikolon oder Leerzeichen (z. B. `8, 10`) |
+
+Die Optionen von „Geschwindigkeit je Port als Variablen“ bis „Schalter „PoE“ je Port als Variablen“ stehen im aufgeklappten Panel „Zusätzliche Statusvariablen“.
 
 Fehlen Site-ID oder MAC-Adresse, bleibt die Instanz inaktiv (Status `104`).
 
+Im zugeklappten Panel „Namen der Port-Variablen“ (letztes Element des Formulars):
+
+| Eigenschaft | Name | Typ | Standardwert | Beschreibung |
+| ----------- | ---- | --- | ------------ | ------------ |
+| Variablen automatisch umbenennen | RenameVariables | boolean | false | Vorhandene Port-Variablen folgen bei jeder Abfrage dem Portnamen im Controller und diesen Einstellungen. Selbst vergebene Variablennamen werden überschrieben |
+| Präfix | NamePrefix | string | | Text vor dem Namen, Leerzeichen am Ende mit eingeben |
+| Portnummer voranstellen | NameNumber | boolean | false | Nummer vor dem Portnamen |
+| Typ hinten anstellen | NameType | boolean | true | Inhalt der Variable hinter dem Portnamen, z. B. `PoE` oder `Verbindung` |
+| Typ „aktiv“ weglassen | NameOmitActive | boolean | true | Der Schalter „Port aktiv“ heißt nur wie der Port |
+| Suffix | NameSuffix | string | | Text hinter dem Namen, Leerzeichen am Anfang mit eingeben |
+
+Beispiele für Port 1 mit dem Portnamen `Kamera` und Port 5 mit dem Standardnamen `Port5` des Controllers (Schalter „Port aktiv“ und „PoE“):
+
+| Einstellung | Port 1 | Port 5 |
+| ----------- | ------ | ------ |
+| Standard | `Kamera`, `Kamera PoE` | `Port5`, `Port5 PoE` |
+| Portnummer voranstellen | `1 Kamera`, `1 Kamera PoE` | `5 Port5`, `5 Port5 PoE` |
+| Präfix `Port` mit Leerzeichen, Portnummer voranstellen | `Port 1 Kamera`, `Port 1 Kamera PoE` | `Port 5 Port5`, `Port 5 Port5 PoE` |
+| Typ „aktiv“ nicht weglassen | `Kamera aktiv`, `Kamera PoE` | `Port5 aktiv`, `Port5 PoE` |
+| Typ nicht anstellen | `Kamera`, `Kamera` | `Port5`, `Port5` |
+
+Liefert der Controller für einen Port keinen Namen, steht dort `Port` mit der Nummer, z. B. `Port 5 PoE`.
+
+Neue Variablen erhalten ihren Namen immer nach diesen Einstellungen. Danach gehört der Name Ihnen und wird nicht mehr geändert, außer die Option „Variablen automatisch umbenennen“ ist eingeschaltet: Heißt der Port im Controller später `Garten`, wird aus `Kamera PoE` der Name `Garten PoE`. Das gilt auch für Variablen, die Sie selbst umbenannt haben.
+
 Der Port, an dem der Omada Controller angeschlossen ist, wird automatisch aus der Topologie der Site erkannt und ist immer geschützt, auch ohne Eintrag unter „Geschützte Ports“. Geschützte Ports lassen sich nur aktivieren, nicht deaktivieren. Das Schalten von PoE ist an geschützten Ports weiterhin möglich.
 
-Wird „Empfangs- und Senderate je Port als Variablen“ wieder abgewählt, bleiben bereits angelegte Variablen erhalten, werden aber nicht mehr aktualisiert.
+Wird eine Option für Port-Variablen wieder abgewählt, löscht die Instanz deren Variablen samt Archivdaten.
 
 Beispiel zum Setzen der Eigenschaften per Skript:
 
@@ -104,6 +132,7 @@ IPS_ApplyChanges(12345);
 
 | Schaltfläche      | Funktion                                        |
 | ----------------- | ----------------------------------------------- |
+| Jetzt abfragen | Liest Zustand, Konfiguration und Clients des Geräts sofort (`OMADA_Update($id)`) |
 | Ortung ein        | Startet die Ortung (LED des Switches blinkt)    |
 | Ortung aus        | Beendet die Ortung                              |
 | Gerät neu starten | Startet den Switch neu (mit Sicherheitsabfrage) |
@@ -135,18 +164,19 @@ Die Statusvariablen werden automatisch angelegt, sobald der Controller den jewei
 | LED                    | Led                | integer | LED-Einstellung, bedienbar: 0 = Aus, 1 = An, 2 = Site-Einstellung                                                                                                      |
 | PoE-Leistung           | PoePower           | float   | Aktuell abgegebene PoE-Leistung des Switches in W                                                                                                                      |
 | PoE-Leistung verfügbar | PoeRemain          | float   | Noch verfügbare PoE-Leistung des Switches in W                                                                                                                         |
-| Port n Verbindung      | Port\<n\>Link      | boolean | Link am Port: Getrennt/Verbunden (nur mit Eigenschaft `PortLink`)                                                                                                                                       |
-| Port n PoE-Leistung    | Port\<n\>Poe       | float   | PoE-Leistung am Port in W (nur Ports mit PoE). Ist PoE am Port ausgeschaltet, steht hier 0 W (nur mit Eigenschaft `PortPoe`)                                                                           |
-| Port n PoE             | Port\<n\>PoeEnable | boolean | PoE am Port ein/aus, bedienbar (nur Ports mit PoE, nur mit Eigenschaft `PortPoeSwitch`)                                                                                                                     |
-| Port n aktiv           | Port\<n\>Enable    | boolean | Port aktiviert/deaktiviert, bedienbar (nicht für Ports in einer Link-Aggregation, nur mit Eigenschaft `PortSwitch`)                                                                                      |
-| Port n Empfangsrate    | Port\<n\>Rx        | float   | Empfangsrate am Port in Mbit/s (nur mit Eigenschaft `PortTraffic`)                                                                                                     |
-| Port n Senderate       | Port\<n\>Tx        | float   | Senderate am Port in Mbit/s (nur mit Eigenschaft `PortTraffic`)                                                                                                        |
+| \<Portname\> Verbindung      | Port\<n\>Link      | boolean | Link am Port: Getrennt/Verbunden (nur mit Eigenschaft `PortLink`)                                                                                                                                       |
+| \<Portname\> Geschwindigkeit | Port\<n\>Speed | integer | Geschwindigkeit der Verbindung: 0 = Keine Verbindung, 1 = 10 Mbit/s, 2 = 100 Mbit/s, 3 = 1 Gbit/s, 4 = 2,5 Gbit/s, 5 = 10 Gbit/s, 6 = 5 Gbit/s, 7 = 25 Gbit/s, 8 = 100 Gbit/s (nur mit Eigenschaft `PortSpeed`) |
+| \<Portname\> PoE-Leistung    | Port\<n\>Poe       | float   | PoE-Leistung am Port in W (nur Ports mit PoE). Ist PoE am Port ausgeschaltet, steht hier 0 W (nur mit Eigenschaft `PortPoe`)                                                                           |
+| \<Portname\> PoE             | Port\<n\>PoeEnable | boolean | PoE am Port ein/aus, bedienbar (nur Ports mit PoE, nur mit Eigenschaft `PortPoeSwitch`)                                                                                                                     |
+| \<Portname\>           | Port\<n\>Enable    | boolean | Port aktiviert/deaktiviert, bedienbar (nicht für Ports in einer Link-Aggregation, nur mit Eigenschaft `PortSwitch`)                                                                                      |
+| \<Portname\> Empfangsrate    | Port\<n\>Rx        | float   | Empfangsrate am Port in Mbit/s (nur mit Eigenschaft `PortTraffic`)                                                                                                     |
+| \<Portname\> Senderate       | Port\<n\>Tx        | float   | Senderate am Port in Mbit/s (nur mit Eigenschaft `PortTraffic`)                                                                                                        |
 
 Hinweise:
 
 - „Verbindungszustand“ zeigt neben dem Zustand des Controllers auch Neustart, Firmware-Update und Einrichtung an. Der Controller meldet in diesen Fällen weiterhin „Verbunden“, das Modul wertet zusätzlich den Detailzustand aus.
 - Der Controller meldet für Ports mit ausgeschaltetem PoE weiterhin die zuletzt gemessenen PoE-Werte. Das Modul setzt die PoE-Leistung dieser Ports deshalb auf 0 W, solange PoE laut Konfiguration aus ist.
-- „Port n PoE“ und „Port n aktiv“ werden aus der Konfiguration des Switches gelesen (alle 300 Sekunden). Änderungen in der Oberfläche des Controllers erscheinen daher erst mit der nächsten Konfigurationsabfrage, Änderungen über dieses Modul sofort.
+- „\<Portname\> PoE“ und „\<Portname\>“ werden aus der Konfiguration des Switches gelesen (alle 300 Sekunden). Änderungen in der Oberfläche des Controllers erscheinen daher erst mit der nächsten Konfigurationsabfrage, Änderungen über dieses Modul sofort.
 
 > [!WARNING]
 > Beim Schalten von PoE aktiviert das Modul am Port die Einstellung „Profil überschreiben“ (Profile Override) im Controller, sonst ignoriert der Controller die PoE-Einstellung. Diese Einstellung bleibt am Port bestehen und ist in der Oberfläche des Controllers sichtbar; sie kann dort bei Bedarf wieder zurückgenommen werden. Das Aktivieren und Deaktivieren eines Ports ändert diese Einstellung nicht.
@@ -184,7 +214,7 @@ Fährt man mit der Maus über einen Port, erscheinen seine Details als Liste: Po
 
 ![Tooltip mit den Details eines Ports](imgs/tile_tooltip.png)
 
-Geschwindigkeit, Anschlussart und LAG liest die Instanz zusammen mit der Konfiguration des Switches (alle 300 Sekunden und kurz nach einer Änderung der Verbindung). Die Anzeige der LAG-Nummer ist nach der Herstellerdoku umgesetzt und noch nicht an einem Switch mit LAG geprüft.
+Geschwindigkeit (auch die Variablen), Anschlussart und LAG liest die Instanz zusammen mit der Konfiguration des Switches (alle 300 Sekunden und kurz nach einer Änderung der Verbindung). Die Anzeige der LAG-Nummer ist nach der Herstellerdoku umgesetzt und noch nicht an einem Switch mit LAG geprüft.
 
 Ein Klick auf einen Port (in der Frontansicht oder in der Portliste) öffnet das Port-Fenster mit den Details des Ports. Dort gibt es getrennte Schaltflächen „Port deaktivieren“/„Port aktivieren“ und „PoE ausschalten“/„PoE einschalten“, jeweils mit Sicherheitsabfrage, sowie „PoE neu starten“. Die Schalter für Port und PoE erscheinen nur, wenn die Variablen angelegt sind (Optionen `PortSwitch`, `PortPoeSwitch`). Die Kachel führt die Aktion der Variable aus, also auch eine eigene Aktion, die dort hinterlegt ist; ist die Aktion abgeschaltet, ist der Schalter gesperrt. An geschützten Ports ist „Port deaktivieren“ gesperrt und mit einem Schloss-Hinweis versehen.
 
@@ -198,7 +228,7 @@ Im Port-Fenster gibt es an PoE-Ports zusätzlich `PoE neu starten` (mit Sicherhe
 
 ![WebFront](imgs/webfront.png)
 
-Im klassischen WebFront werden die Statusvariablen angezeigt, bedienbare Variablen (Ortung, LED sowie – wenn die Optionen gewählt sind – Port n PoE und Port n aktiv) können geschaltet werden. Die eigene Kachel steht dort nicht zur Verfügung. Die Symbole der Variablen sind Font-Awesome-Symbole, die das klassische WebFront nicht anzeigt.
+Im klassischen WebFront werden die Statusvariablen angezeigt, bedienbare Variablen (Ortung, LED sowie – wenn die Optionen gewählt sind – \<Portname\> PoE und \<Portname\>) können geschaltet werden. Die eigene Kachel steht dort nicht zur Verfügung. Die Symbole der Variablen sind Font-Awesome-Symbole, die das klassische WebFront nicht anzeigt.
 
 ## 7. PHP-Befehlsreferenz
 
@@ -262,6 +292,18 @@ Beispiel:
 
 ```php
 OMADA_Reboot(12345);
+```
+
+```php
+bool OMADA_Update(integer $InstanzID);
+```
+
+Liest alle Daten des Geräts sofort über die Omada IO vom Controller: Zustand, Ports, Clients und die Gerätekonfiguration wie `OMADA_UpdateConfig`. Entspricht der Schaltfläche `Jetzt abfragen`. Andere Instanzen werden dabei nicht aktualisiert. Rückgabe `true` bei Erfolg.
+
+Beispiel:
+
+```php
+OMADA_Update(12345);
 ```
 
 ```php

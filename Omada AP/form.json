@@ -21,6 +21,11 @@
     ],
     "actions": [
         {
+            "type": "Button",
+            "caption": "Query now",
+            "onClick": "OMADA_Update($id);"
+        },
+        {
             "type": "RowLayout",
             "items": [
                 {

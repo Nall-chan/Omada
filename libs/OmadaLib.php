@@ -641,6 +641,8 @@ namespace Omada\IO
         public const AccessToken = 'accessToken';
         public const RefreshToken = 'refreshToken';
         public const TokenExpires = 'TokenExpires';
+        /** Zuletzt eingerichtetes Syslog-Ziel als JSON {"Host":…, "Port":…}, leer = keins (wird repliziert). */
+        public const SyslogTarget = 'SyslogTarget';
     }
 
     class Timer
@@ -1202,5 +1204,6 @@ namespace Omada\Discovery
 namespace {
     require_once __DIR__ . '/OmadaDeviceLib.php';
     require_once __DIR__ . '/OmadaSiteLib.php';
+    require_once __DIR__ . '/OmadaPortName.php';
     require_once __DIR__ . '/OmadaVariables.php';
 }

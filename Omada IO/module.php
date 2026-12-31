@@ -36,6 +36,7 @@ use Omada\IO\Timer;
  * @property string $ControllerIP      IP-Adresse des Controllers (Absenderprüfung Syslog)
  * @property array  $LastSyslog        letzte ausgewertete Syslog-Meldung ['Time' => int, 'Sender' => string], leer wenn keine
  * @property array  $LastIgnored       letzte ignorierte Syslog-Meldung (anderer Absender), Aufbau wie LastSyslog
+ * @property bool   $SyslogRetarget    nach dem Befördern zum Master: Syslog-Ziel bei der nächsten Verbindung umstellen
  *
  * @author        Michael Tröger <nall4chan@gmail.com>
  * @copyright     2024-2026 Michael Tröger
@@ -53,6 +54,8 @@ class OmadaIO extends IPSModuleStrict
     public const IS_Unauthorized = IS_EBASE + 2;
     public const IS_ConfigIncomplete = IS_EBASE + 3;
     public const IS_ConnectionLost = IS_EBASE + 5;
+    /** StandBy einer Replikation (eigene Konstante, die Kernel-Konstante gibt es nicht in jeder Version). */
+    public const IS_Standby = 106;
 
     /** Sekunden vor Ablauf, ab denen das Access Token erneuert wird. */
     private const TokenRenewBefore = 300;
@@ -88,6 +91,7 @@ class OmadaIO extends IPSModuleStrict
         $this->RegisterAttributeString(Attribute::AccessToken, '');
         $this->RegisterAttributeString(Attribute::RefreshToken, '');
         $this->RegisterAttributeInteger(Attribute::TokenExpires, 0);
+        $this->RegisterAttributeString(Attribute::SyslogTarget, '');
         $this->RegisterTimer(Timer::Poll, 0, 'IPS_RequestAction($_IPS["TARGET"], "' . Timer::Poll . '", true);');
         $this->Host = '';
         $this->OmadaId = '';
@@ -96,6 +100,7 @@ class OmadaIO extends IPSModuleStrict
         $this->ControllerIP = '';
         $this->LastSyslog = [];
         $this->LastIgnored = [];
+        $this->SyslogRetarget = false;
     }
 
     /**
@@ -105,6 +110,8 @@ class OmadaIO extends IPSModuleStrict
     {
         //Never delete this line!
         parent::ApplyChanges();
+        // Beim Befördern zum Master ruft Symcon ApplyChanges im Status 106 auf.
+        $Promoted = $this->GetStatus() === self::IS_Standby;
         $this->Host = '';
         $this->OmadaId = '';
         $this->ControllerVersion = '';
@@ -112,6 +119,7 @@ class OmadaIO extends IPSModuleStrict
         $this->ControllerIP = '';
         $this->LastSyslog = [];
         $this->LastIgnored = [];
+        $this->SyslogRetarget = false;
         $this->SetTimerInterval(Timer::Poll, 0);
         $this->ClearToken();
 
@@ -122,12 +130,20 @@ class OmadaIO extends IPSModuleStrict
             $this->SetStatus(IS_INACTIVE);
             return;
         }
+        // StandBy einer Replikation: keine Anmeldung, keine Anfragen (Host bleibt leer).
+        if ($this->IsReplicationStandby()) {
+            $this->SendDebug('Replication', 'standby, no connection', 0);
+            $this->SetStatus(self::IS_Standby);
+            return;
+        }
         if (!$this->IsConfigComplete($Host)) {
             $this->SetStatus(self::IS_ConfigIncomplete);
             return;
         }
         $this->Host = $Host;
         $this->ControllerIP = gethostbyname((string) parse_url($Host, PHP_URL_HOST));
+        // Umstellen des Syslog-Ziels holt Connect nach, auch wenn der Controller erst später erreichbar ist.
+        $this->SyslogRetarget = $Promoted;
         $this->Connect(true);
     }
 
@@ -304,6 +320,7 @@ class OmadaIO extends IPSModuleStrict
             echo $this->ErrorMessage($e) . PHP_EOL;
             return false;
         }
+        $this->StoreSyslogTarget($this->LocalAddress(), $Port);
         $this->UpdateSyslogSites();
         return sprintf($this->Translate('Syslog set up for %d site(s): %s port %d.'), count($Sites), $this->LocalAddress(), $Port);
     }
@@ -331,6 +348,7 @@ class OmadaIO extends IPSModuleStrict
             echo $this->ErrorMessage($e) . PHP_EOL;
             return false;
         }
+        $this->StoreSyslogTarget('', 0);
         $this->UpdateSyslogSites();
         return sprintf($this->Translate('Syslog disabled for %d site(s).'), $Count);
     }
@@ -379,6 +397,10 @@ class OmadaIO extends IPSModuleStrict
                 $RemoteLog = $this->Request(HTTP::GET, 'sites/' . $Site['siteId'] . '/remote-logging')['remoteLog'] ?? [];
                 $this->SendDebug('Remote logging ' . ($Site['name'] ?? ''), json_encode($RemoteLog), 0);
                 $State = Syslog::TargetState($RemoteLog, $Host, $Port);
+                // Ziel früherer Versionen nachtragen (für das Umstellen nach dem Befördern).
+                if (($State === Syslog::TargetThis) && ($this->ReadAttributeString(Attribute::SyslogTarget) === '')) {
+                    $this->StoreSyslogTarget($Host, $Port);
+                }
                 $Disabled = $this->DisabledClientEvents((string) $Site['siteId']);
                 $Rows[] = [
                     'Site'         => (string) ($Site['name'] ?? $Site['siteId']),
@@ -475,6 +497,62 @@ class OmadaIO extends IPSModuleStrict
     }
 
     /**
+     * Prüft, ob dieses System Slave einer Replikation im StandBy ist.
+     * Die Funktionen gibt es nicht in jeder Symcon-Version (laut Doku nur für den internen Gebrauch).
+     */
+    private function IsReplicationStandby(): bool
+    {
+        return function_exists('IPS_IsReplicationActive')
+            && IPS_IsReplicationActive()
+            && (IPS_GetReplicationMode() === 1)
+            && !IPS_IsReplicationFailoverActive();
+    }
+
+    /**
+     * Merkt das eingerichtete Syslog-Ziel (Attribut, wird mit der Replikation übertragen).
+     */
+    private function StoreSyslogTarget(string $Host, int $Port): void
+    {
+        $this->WriteAttributeString(Attribute::SyslogTarget, $Host === '' ? '' : json_encode(['Host' => $Host, 'Port' => $Port]));
+    }
+
+    /**
+     * Nach dem Befördern zum Master: Sites, die an das gemerkte Syslog-Ziel (alter Master) senden,
+     * auf die eigene Adresse umstellen. Andere Ziele bleiben unverändert.
+     */
+    private function RetargetSyslog(): void
+    {
+        $Target = json_decode($this->ReadAttributeString(Attribute::SyslogTarget), true);
+        if (!is_array($Target) || !isset($Target['Host'], $Target['Port'])) {
+            $this->SendDebug('Syslog retarget', 'no stored target', 0);
+            return;
+        }
+        $NewHost = $this->LocalAddress();
+        $Port = (int) $Target['Port'];
+        if ($NewHost === (string) $Target['Host']) {
+            return;
+        }
+        $Count = 0;
+        try {
+            foreach ($this->RequestAllPages('sites') as $Site) {
+                $Path = 'sites/' . $Site['siteId'] . '/remote-logging';
+                $Current = $this->Request(HTTP::GET, $Path)['remoteLog'] ?? [];
+                if (Syslog::TargetState($Current, (string) $Target['Host'], $Port) !== Syslog::TargetThis) {
+                    continue;
+                }
+                $Current['host'] = $NewHost;
+                $this->Request(HTTP::PATCH, $Path, ['remoteLog' => $Current]);
+                $Count++;
+            }
+        } catch (\Exception $e) {
+            echo sprintf($this->Translate('Syslog could not be moved to this system: %s'), $this->ErrorMessage($e)) . PHP_EOL;
+            return;
+        }
+        $this->StoreSyslogTarget($NewHost, $Port);
+        $this->LogMessage(sprintf($this->Translate('Syslog of %d site(s) moved from %s to %s (promoted to replication master).'), $Count, (string) $Target['Host'], $NewHost), KL_NOTIFY);
+    }
+
+    /**
      * Blendet die Felder der nicht gewählten Anmeldeart aus.
      */
     private function SetFormVisibility(array &$Elements, bool $ApiKeyMode): void
@@ -538,6 +616,10 @@ class OmadaIO extends IPSModuleStrict
         }
         $this->SetStatus(IS_ACTIVE);
         $this->SetTimerInterval(Timer::Poll, $this->ReadPropertyInteger(Property::Interval) * 1000);
+        if ($this->SyslogRetarget) {
+            $this->SyslogRetarget = false;
+            $this->RetargetSyslog();
+        }
         return true;
     }
 
@@ -681,6 +763,9 @@ class OmadaIO extends IPSModuleStrict
      */
     private function Request(string $Method, string $Path, ?array $Body = null, string $ApiVersion = ''): mixed
     {
+        if ($this->GetStatus() === self::IS_Standby) {
+            throw new ApiException('The instance is in standby of a replication.');
+        }
         if (($this->Host === '') || ($this->OmadaId === '')) {
             throw new ConnectionException('Instance is not connected.');
         }

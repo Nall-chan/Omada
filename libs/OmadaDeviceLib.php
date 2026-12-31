@@ -85,6 +85,8 @@ namespace Omada\Device
         public const MAC = 'MAC';
         public const PortTraffic = 'PortTraffic';
         public const PortLink = 'PortLink';
+        /** Geschwindigkeit je Port (Rohwert linkSpeed des Controllers). */
+        public const PortSpeed = 'PortSpeed';
         public const PortPoe = 'PortPoe';
         public const PortSwitch = 'PortSwitch';
         public const PortPoeSwitch = 'PortPoeSwitch';
@@ -95,12 +97,33 @@ namespace Omada\Device
          */
         public const PortOptions = [
             self::PortLink      => ['Port%dLink'],
+            self::PortSpeed     => ['Port%dSpeed'],
             self::PortPoe       => ['Port%dPoe'],
             self::PortTraffic   => ['Port%dRx', 'Port%dTx'],
             self::PortSwitch    => ['Port%dEnable'],
             self::PortPoeSwitch => ['Port%dPoeEnable']
         ];
         public const ProtectedPorts = 'ProtectedPorts';
+        /** Port-Variablen folgen dem Portnamen im Controller (überschreibt eigene Namen). */
+        public const RenameVariables = 'RenameVariables';
+        public const NamePrefix = 'NamePrefix';
+        public const NameNumber = 'NameNumber';
+        public const NameType = 'NameType';
+        public const NameOmitActive = 'NameOmitActive';
+        public const NameSuffix = 'NameSuffix';
+
+        /** Aufbau der Namen der Port-Variablen (siehe PortName): Eigenschaft => Standardwert. */
+        public const NameOptions = [
+            self::NamePrefix     => '',
+            self::NameNumber     => false,
+            self::NameType       => true,
+            self::NameOmitActive => true,
+            self::NameSuffix     => ''
+        ];
+
+        /** Formular: Panel „Namen der Port-Variablen“ und Beispiel darin (keine Eigenschaften). */
+        public const NamePanel = 'NamePanel';
+        public const NamePreview = 'NamePreview';
 
         /** Gateway: Schalter „Internetverbindung“ je WAN-Port als Variablen. */
         public const PortInternetSwitch = 'PortInternetSwitch';
@@ -119,6 +142,9 @@ namespace Omada\Device
 
         /** Verzögerung nach dem ersten Polling in Millisekunden. */
         public const StartDelay = 1000;
+
+        /** Seitengröße der Geräte- und Client-Liste. */
+        public const ListPageSize = 1000;
 
         /** Allgemeine Konfiguration (relativ zu sites/{siteId}/, %s = MAC). */
         public const GeneralAp = 'aps/%s/general-config';
@@ -252,6 +278,7 @@ namespace Omada\Device
         public const PoePower = 'PoePower';
         public const PoeRemain = 'PoeRemain';
         public const PortLink = 'Port%dLink';
+        public const PortSpeed = 'Port%dSpeed';
         public const PortPoe = 'Port%dPoe';
         public const PortRx = 'Port%dRx';
         public const PortTx = 'Port%dTx';
@@ -394,7 +421,7 @@ namespace Omada\Device
             ],
             self::PortLink => [
                 Definition::Type         => VARIABLETYPE_BOOLEAN,
-                Definition::Name         => 'Port %d link',
+                Definition::Name         => '%s link',
                 Definition::Position     => 100,
                 Definition::Presentation => [
                     'PRESENTATION' => Presentation::ValuePresentation,
@@ -407,40 +434,63 @@ namespace Omada\Device
             ],
             self::PortPoe => [
                 Definition::Type         => VARIABLETYPE_FLOAT,
-                Definition::Name         => 'Port %d PoE power',
+                Definition::Name         => '%s PoE power',
                 Definition::Position     => 101,
                 Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'ICON' => 'bolt', 'SUFFIX' => ' W', 'DIGITS' => 1]
             ],
             self::PortRx => [
                 Definition::Type         => VARIABLETYPE_FLOAT,
-                Definition::Name         => 'Port %d receive rate',
+                Definition::Name         => '%s receive rate',
                 Definition::Position     => 102,
                 Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'SUFFIX' => ' Mbit/s', 'DIGITS' => 2]
             ],
             self::PortTx => [
                 Definition::Type         => VARIABLETYPE_FLOAT,
-                Definition::Name         => 'Port %d transmit rate',
+                Definition::Name         => '%s transmit rate',
                 Definition::Position     => 103,
                 Definition::Presentation => ['PRESENTATION' => Presentation::ValuePresentation, 'SUFFIX' => ' Mbit/s', 'DIGITS' => 2]
             ],
             self::PortPoeEnable => [
                 Definition::Type         => VARIABLETYPE_BOOLEAN,
-                Definition::Name         => 'Port %d PoE',
+                Definition::Name         => '%s PoE',
                 Definition::Position     => 104,
                 Definition::Action       => true,
                 Definition::Presentation => ['PRESENTATION' => Presentation::Switch, 'ICON_TRUE' => 'bolt', 'ICON_FALSE' => 'bolt', 'USE_ICON_FALSE' => false]
             ],
             self::PortEnable => [
                 Definition::Type         => VARIABLETYPE_BOOLEAN,
-                Definition::Name         => 'Port %d active',
+                Definition::Name         => '%s active',
                 Definition::Position     => 105,
                 Definition::Action       => true,
                 Definition::Presentation => ['PRESENTATION' => Presentation::Switch, 'ICON_TRUE' => 'network-wired', 'ICON_FALSE' => 'network-wired', 'USE_ICON_FALSE' => false]
             ],
+            // Rohwert linkSpeed des Controllers (Protocol::LinkSpeeds), 0 = kein Link. Texte und Farben wie in der Kachel (libs/tile/ports.js):
+            // grün ab 1 Gbit/s, orange bei 10/100 Mbit/s, grau ohne Link. Wertanzeige mit Intervallen, weil die Aufzählung nur mit Aktion geht.
+            self::PortSpeed => [
+                Definition::Type         => VARIABLETYPE_INTEGER,
+                Definition::Name         => '%s speed',
+                Definition::Position     => 107,
+                Definition::Presentation => [
+                    'PRESENTATION'     => Presentation::ValuePresentation,
+                    'ICON'             => 'network-wired',
+                    'INTERVALS_ACTIVE' => true,
+                    'INTERVALS'        => [
+                        [...Presentation::Interval, 'IntervalMinValue' => 0, 'IntervalMaxValue' => 0, 'ConstantActive' => true, 'ConstantValue' => 'No link', 'ColorActive' => true, 'ColorValue' => self::Grey],
+                        [...Presentation::Interval, 'IntervalMinValue' => 1, 'IntervalMaxValue' => 1, 'ConstantActive' => true, 'ConstantValue' => '10 Mbit/s', 'ColorActive' => true, 'ColorValue' => self::Orange],
+                        [...Presentation::Interval, 'IntervalMinValue' => 2, 'IntervalMaxValue' => 2, 'ConstantActive' => true, 'ConstantValue' => '100 Mbit/s', 'ColorActive' => true, 'ColorValue' => self::Orange],
+                        [...Presentation::Interval, 'IntervalMinValue' => 3, 'IntervalMaxValue' => 3, 'ConstantActive' => true, 'ConstantValue' => '1 Gbit/s', 'ColorActive' => true, 'ColorValue' => self::Green],
+                        [...Presentation::Interval, 'IntervalMinValue' => 4, 'IntervalMaxValue' => 4, 'ConstantActive' => true, 'ConstantValue' => '2.5 Gbit/s', 'ColorActive' => true, 'ColorValue' => self::Green],
+                        [...Presentation::Interval, 'IntervalMinValue' => 5, 'IntervalMaxValue' => 5, 'ConstantActive' => true, 'ConstantValue' => '10 Gbit/s', 'ColorActive' => true, 'ColorValue' => self::Green],
+                        [...Presentation::Interval, 'IntervalMinValue' => 6, 'IntervalMaxValue' => 6, 'ConstantActive' => true, 'ConstantValue' => '5 Gbit/s', 'ColorActive' => true, 'ColorValue' => self::Green],
+                        [...Presentation::Interval, 'IntervalMinValue' => 7, 'IntervalMaxValue' => 7, 'ConstantActive' => true, 'ConstantValue' => '25 Gbit/s', 'ColorActive' => true, 'ColorValue' => self::Green],
+                        [...Presentation::Interval, 'IntervalMinValue' => 8, 'IntervalMaxValue' => 8, 'ConstantActive' => true, 'ConstantValue' => '100 Gbit/s', 'ColorActive' => true, 'ColorValue' => self::Green]
+                    ]
+                ]
+            ],
             // Gateway: Internetverbindung eines WAN-Ports (Wert internetState aus wan-status, Schalten über internet-state)
             self::PortInternet => [
                 Definition::Type         => VARIABLETYPE_BOOLEAN,
-                Definition::Name         => 'Port %d internet connection',
+                Definition::Name         => '%s internet connection',
                 Definition::Position     => 106,
                 Definition::Action       => true,
                 Definition::Presentation => ['PRESENTATION' => Presentation::Switch, 'ICON_TRUE' => 'globe', 'ICON_FALSE' => 'globe', 'USE_ICON_FALSE' => false]
@@ -730,6 +780,10 @@ namespace Omada\Device
                 $Number = (int) $Port['port'];
                 if (is_numeric($Port['portStatus']['linkStatus'] ?? null)) {
                     self::Add($Values, Variables::PortLink, $Number, ((int) $Port['portStatus']['linkStatus']) === 1, 'bool');
+                    if (((int) $Port['portStatus']['linkStatus']) !== 1) {
+                        // Ohne Link sofort 0; die Geschwindigkeit bei Link kommt aus der Port-Übersicht (PortSpeedValues).
+                        self::Add($Values, Variables::PortSpeed, $Number, 0, 'int');
+                    }
                 }
                 // Ports ohne PoE liefern die Felder nicht.
                 self::Add($Values, Variables::PortPoe, $Number, $Port['poePower'] ?? null, 'float');
@@ -825,7 +879,7 @@ namespace Omada\Device
          * @param array $Ports Einträge der Übersicht (data)
          * @param string $Mac  MAC des Switches (AA-BB-CC-DD-EE-FF)
          *
-         * @return array Port => [speed (Mbit/s oder null), duplex (1 halb, 2 voll oder null), phys (0 RJ45, 1 SFP, 3 Combo oder null),
+         * @return array Port => [code (Rohwert linkSpeed, 0 = kein Link, null = unbekannt), speed (Mbit/s oder null), duplex (1 halb, 2 voll oder null), phys (0 RJ45, 1 SFP, 3 Combo oder null),
          *               lag (Nummer oder null), lagPorts (Mitglieder), lagType (1 statisch, 2–4 LACP oder null)]
          */
         public static function SwitchPortInfo(array $Ports, string $Mac): array
@@ -842,6 +896,7 @@ namespace Omada\Device
                 $Setting = is_array($Port['lagSetting'] ?? null) ? $Port['lagSetting'] : [];
                 $Lag = (int) ($Setting['id'] ?? ($Setting['lagId'] ?? 0));
                 $List[$Number] = [
+                    'code'     => is_numeric($Status['linkStatus'] ?? null) ? self::SpeedCode($Link, $Status['linkSpeed'] ?? null) : null,
                     'speed'    => $Link ? (\Omada\Api\Protocol::LinkSpeeds[(int) ($Status['linkSpeed'] ?? 0)] ?? null) : null,
                     'duplex'   => $Link && in_array((int) ($Status['duplex'] ?? 0), [1, 2], true) ? (int) $Status['duplex'] : null,
                     'phys'     => [1 => 0, 2 => 3, 3 => 1][(int) ($Port['type'] ?? 0)] ?? null,
@@ -862,6 +917,20 @@ namespace Omada\Device
                 }
             }
             return $List;
+        }
+
+        /**
+         * Geschwindigkeit je Port als Rohwert des Controllers.
+         *
+         * @param array $Info Port => [code, …] (SwitchPortInfo)
+         */
+        public static function PortSpeedValues(array $Info): array
+        {
+            $Values = [];
+            foreach ($Info as $Port => $Detail) {
+                self::Add($Values, Variables::PortSpeed, (int) $Port, $Detail['code'] ?? null, 'int');
+            }
+            return $Values;
         }
 
         /**
@@ -1206,7 +1275,7 @@ namespace Omada\Device
          * @param array $IspLoad  Ergebnis von dashboard/gateway/isp/load
          * @param string $Mac     MAC des Gateways (AA-BB-CC-DD-EE-FF) für die ISP-Last
          *
-         * @return array Liste je Port: port, name, kind (wan|lan|usb), phys, link (null = unbekannt), speed (Mbit/s), duplex, enable, poe, device,
+         * @return array Liste je Port: port, name, kind (wan|lan|usb), phys, link (null = unbekannt), code (Rohwert speed, 0 = kein Link), speed (Mbit/s), duplex, enable, poe, device,
          *               bei WAN zusätzlich internet, ip, desc, rx, tx, loadDown, loadUp
          */
         public static function GatewayPortList(array $Ports, ?array $Details, array $Info, array $Wan, array $IspLoad, string $Mac): array
@@ -1257,6 +1326,7 @@ namespace Omada\Device
                     'kind'    => $Kind,
                     'phys'    => (int) ($Port['physicalType'] ?? 0),
                     'link'    => $Link,
+                    'code'    => self::SpeedCode($Link, $D['speed'] ?? null),
                     'speed'   => $Link ? (\Omada\Api\Protocol::LinkSpeeds[(int) ($D['speed'] ?? 0)] ?? null) : null,
                     'duplex'  => is_numeric($D['duplex'] ?? null) ? (int) $D['duplex'] : null,
                     'enable'  => ($Kind !== 'usb') && is_numeric($Config[$Number]['status'] ?? null) ? ((int) $Config[$Number]['status'] === 1) : null,
@@ -1284,11 +1354,11 @@ namespace Omada\Device
 
         /**
          * Port-Variablen des Gateways für die gewählten Optionen:
-         * Link nur für LAN-Ports (WAN-Ports haben „WAN x Verbindung“), „Port aktiv“ für Ports mit status in der Konfiguration,
+         * Link nur für LAN-Ports (WAN-Ports haben „WAN x Verbindung“), Geschwindigkeit für WAN- und LAN-Ports, „Port aktiv“ für Ports mit status in der Konfiguration,
          * „PoE“ für Ports mit poeMode, „Internetverbindung“ für WAN-Ports aus wan-status.
          *
          * @param array $List    Ergebnis von GatewayPortList
-         * @param array $Enabled Eigenschaft => bool (Property::PortLink, PortSwitch, PortPoeSwitch, PortInternetSwitch)
+         * @param array $Enabled Eigenschaft => bool (Property::PortLink, PortSpeed, PortSwitch, PortPoeSwitch, PortInternetSwitch)
          */
         public static function GatewayPortValues(array $List, array $Enabled): array
         {
@@ -1298,6 +1368,9 @@ namespace Omada\Device
                 $Kind = $Port['kind'] ?? '';
                 if (($Enabled[Property::PortLink] ?? false) && ($Kind === 'lan') && is_bool($Port['link'])) {
                     self::Add($Values, Variables::PortLink, $Number, (bool) $Port['link'], 'bool');
+                }
+                if (($Enabled[Property::PortSpeed] ?? false) && ($Kind !== 'usb')) {
+                    self::Add($Values, Variables::PortSpeed, $Number, $Port['code'] ?? null, 'int');
                 }
                 if (($Enabled[Property::PortSwitch] ?? false) && is_bool($Port['enable'] ?? null)) {
                     self::Add($Values, Variables::PortEnable, $Number, $Port['enable'], 'bool');
@@ -1323,6 +1396,19 @@ namespace Omada\Device
                 }
             }
             return $Band;
+        }
+
+        /**
+         * Rohwert der Geschwindigkeit (linkSpeed). Ports ohne Link melden je nach Modell 0 oder 1 (= 10 Mbit/s), daher dort immer 0.
+         *
+         * @return int|null null = Link oder Geschwindigkeit nicht bekannt
+         */
+        private static function SpeedCode(?bool $Link, mixed $Raw): ?int
+        {
+            if ($Link === false) {
+                return 0;
+            }
+            return ($Link && is_numeric($Raw) && ((int) $Raw > 0)) ? (int) $Raw : null;
         }
 
         /**

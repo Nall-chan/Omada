@@ -212,6 +212,11 @@
             "caption": "Interface closed"
         },
         {
+            "code": 106,
+            "icon": "inactive",
+            "caption": "Standby (replication)"
+        },
+        {
             "code": 201,
             "icon": "error",
             "caption": "Controller not reachable"

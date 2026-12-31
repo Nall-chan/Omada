@@ -33,6 +33,7 @@ use Omada\HTTP;
 class OmadaGateway extends \Omada\OmadaDevice
 {
     use \Omada\Tile;
+    use \Omada\PortNaming;
 
     /** Texte des Kachel-Skripts (libs/tile/gateway.js). */
     private const TileTexts = ['WAN', 'LAN', 'USB', 'Combo', 'LAG', 'Ports %s', 'Static', 'PoE', 'Port %d', 'Type', 'Port active', 'Port inactive', 'Off', 'On', 'Link', 'Connected', 'No link', 'Unknown', 'Link state not available', 'Speed', 'half duplex', 'Device', 'Description', 'Internet', 'Online', 'Offline', 'IP address', 'Download', 'Upload', 'PoE on', 'PoE off', 'Reboot the gateway? The internet connection is interrupted.', 'Reboot', 'Firmware update available: %s', 'Update firmware', 'Update the firmware to %s? The device restarts and is unavailable for a few minutes.', 'No port data yet', 'WAN online', 'Ports up', 'CPU', 'Memory', 'Disable port', 'Enable port', 'Disable port %d (%s)? Connected devices lose their connection.', 'Enable port %d (%s)?', 'Switch PoE off', 'Switch PoE on', 'Switch PoE off at port %d (%s)?', 'Switch PoE on at port %d (%s)?', 'Restart PoE', 'Restart PoE at port %d (%s)? The connected device is switched off briefly.', 'Protected: connection to the controller or entered as protected port', 'Active WAN port: disconnect the internet connection instead', 'Disconnect', 'Connect', 'Disconnect the internet connection at port %d (%s)?', 'Connect the internet connection at port %d (%s)?'];
@@ -40,6 +41,7 @@ class OmadaGateway extends \Omada\OmadaDevice
     /** Port-Variablen des Gateways: Option => Vorlagen (Link nur LAN, Internetverbindung nur WAN). */
     private const PortOptions = [
         Property::PortLink           => [Variables::PortLink],
+        Property::PortSpeed          => [Variables::PortSpeed],
         Property::PortSwitch         => [Variables::PortEnable],
         Property::PortPoeSwitch      => [Variables::PortPoeEnable],
         Property::PortInternetSwitch => [Variables::PortInternet]
@@ -56,6 +58,7 @@ class OmadaGateway extends \Omada\OmadaDevice
             $this->RegisterPropertyBoolean($Option, false);
         }
         $this->RegisterPropertyString(Property::ProtectedPorts, '');
+        $this->RegisterNameOptions();
         $this->RegisterTimer(DeviceConfig::WanTimer, 0, 'OMADA_UpdateWanStatus($_IPS["TARGET"]);');
         $this->PortList = [];
         $this->PortState = [];
@@ -80,9 +83,17 @@ class OmadaGateway extends \Omada\OmadaDevice
     /**
      * Interne Funktion des SDK.
      */
+    public function GetConfigurationForm(): string
+    {
+        return $this->FormWithNamePreview(__DIR__ . '/form.json');
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     */
     public function RequestAction(string $Ident, mixed $Value): void
     {
-        if ($this->ProcessTileAction($Ident, $Value)) {
+        if ($this->ProcessTileAction($Ident, $Value) || $this->ProcessNamePreview($Ident, $Value)) {
             return;
         }
         if ($Ident === \Omada\Tile\Action::PoeRecovery) {
@@ -360,6 +371,23 @@ class OmadaGateway extends \Omada\OmadaDevice
      */
     protected function GeneralConfigPath(): string
     {
+        return '';
+    }
+
+    /**
+     * Portname aus der Portliste; null, solange sie noch nicht gelesen wurde.
+     */
+    protected function PortName(int $Port): ?string
+    {
+        $State = is_array($this->PortState) ? $this->PortState : [];
+        if (count($State) === 0) {
+            return null;
+        }
+        foreach ($State as $Entry) {
+            if ((int) $Entry['port'] === $Port) {
+                return trim((string) ($Entry['name'] ?? ''));
+            }
+        }
         return '';
     }
 

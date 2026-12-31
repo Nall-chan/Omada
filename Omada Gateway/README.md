@@ -38,7 +38,7 @@ Instanz für ein Omada Gateway (Router), das von einem TP-Link Omada SDN Control
 
 - Zustand des Gateways (Verbindungszustand inkl. Neustart, Firmware-Update und Einrichtung), CPU- und Speicherauslastung, Temperatur, Health-Wert, Startzeitpunkt, Firmwareversion, IP-Adresse und öffentliche IP-Adresse.
 - Je WAN-Port: Verbindung, Internetzugang, IP-Adresse, Download- und Upload-Rate, Auslastung von Download und Upload, Latenz, Paketverlust und Anbieter.
-- Je Port: Art (WAN, LAN, USB-Modem), Bauform (Kupfer, SFP, SFP+), Link, Geschwindigkeit, angeschlossenes Omada-Gerät, gesperrt laut Konfiguration und PoE (nur wenn der Controller es meldet). Optional die Verbindung je LAN-Port als Variable.
+- Je Port: Art (WAN, LAN, USB-Modem), Bauform (Kupfer, SFP, SFP+), Link, Geschwindigkeit, angeschlossenes Omada-Gerät, gesperrt laut Konfiguration und PoE (nur wenn der Controller es meldet). Optional die Verbindung je LAN-Port und die Geschwindigkeit je Port als Variable.
 - Ports aktivieren und deaktivieren, PoE je Port ein- und ausschalten und neu starten (nur Ports mit PoE), Internetverbindung je WAN-Port herstellen und trennen.
 - Schutz vor dem Abschalten des Ports, an dem der Omada Controller hängt, sowie frei wählbarer weiterer Ports. Aktive WAN-Ports lassen sich nicht deaktivieren, nur ihre Internetverbindung trennen.
 - Eigene Kachel mit Frontpanel der Ports, den WAN-Verbindungen und den belegten LAN-Ports.
@@ -73,13 +73,41 @@ Eine manuell angelegte Instanz muss mit der Omada IO verbunden werden. Site-ID u
 | ---------------------- | -------- | ------ | ------------ | ------------------------------------------------------------------------------------- |
 | Site-ID                | `SiteId` | string | (leer)       | ID der Site im Omada Controller, zu der das Gateway gehört (interne ID, nicht der Name). |
 | MAC-Adresse des Geräts | `MAC`    | string | (leer)       | MAC-Adresse des Gateways, z. B. `AA-BB-CC-DD-EE-FF` oder `AA:BB:CC:DD:EE:FF`.            |
-| Verbindung je LAN-Port als Variablen | `PortLink` | boolean | `false` | Legt je LAN-Port die Variable `Port n Verbindung` an. Die Kachel zeigt alle Ports auch ohne diese Variablen. |
-| Schalter „Port aktiv“ je Port als Variablen | `PortSwitch` | boolean | `false` | Schaltbare Variable `Port n aktiv` je Port, den der Controller als schaltbar meldet |
-| Schalter „PoE“ je Port als Variablen | `PortPoeSwitch` | boolean | `false` | Schaltbare Variable `Port n PoE` je Port mit PoE |
-| Schalter „Internetverbindung“ je WAN-Port als Variablen | `PortInternetSwitch` | boolean | `false` | Schaltbare Variable `Port n Internetverbindung` je WAN-Port |
+| Verbindung je LAN-Port als Variablen | `PortLink` | boolean | `false` | Legt je LAN-Port die Variable `<Portname> Verbindung` an. Die Kachel zeigt alle Ports auch ohne diese Variablen. |
+| Geschwindigkeit je Port als Variablen | `PortSpeed` | boolean | `false` | Legt je WAN- und LAN-Port die Variable `<Portname> Geschwindigkeit` an |
+| Schalter „Port aktiv“ je Port als Variablen | `PortSwitch` | boolean | `false` | Schaltbare Variable `<Portname>` je Port, den der Controller als schaltbar meldet |
+| Schalter „PoE“ je Port als Variablen | `PortPoeSwitch` | boolean | `false` | Schaltbare Variable `<Portname> PoE` je Port mit PoE |
+| Schalter „Internetverbindung“ je WAN-Port als Variablen | `PortInternetSwitch` | boolean | `false` | Schaltbare Variable `<Portname> Internetverbindung` je WAN-Port |
 | Geschützte Ports (nicht abschaltbar, z. B. Uplink: 8, 10) | `ProtectedPorts` | string | (leer) | Portnummern, die sich nicht deaktivieren und deren Internetverbindung sich nicht trennen lässt, getrennt durch Komma, Semikolon oder Leerzeichen (z. B. `8, 10`) |
 
+Die Optionen von „Geschwindigkeit je Port als Variablen“ bis „Schalter „Internetverbindung“ je WAN-Port als Variablen“ stehen im aufgeklappten Panel „Zusätzliche Statusvariablen“.
+
 Fehlt Site-ID oder MAC-Adresse, bleibt die Instanz inaktiv (Status 104) und empfängt keine Daten.
+
+Im zugeklappten Panel „Namen der Port-Variablen“ (letztes Element des Formulars):
+
+| Eigenschaft | Name | Typ | Standardwert | Beschreibung |
+| ----------- | ---- | --- | ------------ | ------------ |
+| Variablen automatisch umbenennen | `RenameVariables` | boolean | `false` | Vorhandene Port-Variablen folgen bei jeder Abfrage dem Portnamen im Controller und diesen Einstellungen. Selbst vergebene Variablennamen werden überschrieben |
+| Präfix | `NamePrefix` | string | | Text vor dem Namen, Leerzeichen am Ende mit eingeben |
+| Portnummer voranstellen | `NameNumber` | boolean | `false` | Nummer vor dem Portnamen |
+| Typ hinten anstellen | `NameType` | boolean | `true` | Inhalt der Variable hinter dem Portnamen, z. B. `PoE` oder `Verbindung` |
+| Typ „aktiv“ weglassen | `NameOmitActive` | boolean | `true` | Der Schalter „Port aktiv“ heißt nur wie der Port |
+| Suffix | `NameSuffix` | string | | Text hinter dem Namen, Leerzeichen am Anfang mit eingeben |
+
+Beispiele für Port 1 mit dem Portnamen `Kamera` und Port 5 mit dem Standardnamen `Port5` des Controllers (Schalter „Port aktiv“ und „PoE“):
+
+| Einstellung | Port 1 | Port 5 |
+| ----------- | ------ | ------ |
+| Standard | `Kamera`, `Kamera PoE` | `Port5`, `Port5 PoE` |
+| Portnummer voranstellen | `1 Kamera`, `1 Kamera PoE` | `5 Port5`, `5 Port5 PoE` |
+| Präfix `Port` mit Leerzeichen, Portnummer voranstellen | `Port 1 Kamera`, `Port 1 Kamera PoE` | `Port 5 Port5`, `Port 5 Port5 PoE` |
+| Typ „aktiv“ nicht weglassen | `Kamera aktiv`, `Kamera PoE` | `Port5 aktiv`, `Port5 PoE` |
+| Typ nicht anstellen | `Kamera`, `Kamera` | `Port5`, `Port5` |
+
+Liefert der Controller für einen Port keinen Namen, steht dort `Port` mit der Nummer, z. B. `Port 5 PoE`.
+
+Neue Variablen erhalten ihren Namen immer nach diesen Einstellungen. Danach gehört der Name Ihnen und wird nicht mehr geändert, außer die Option „Variablen automatisch umbenennen“ ist eingeschaltet: Heißt der Port im Controller später `Garten`, wird aus `Kamera PoE` der Name `Garten PoE`. Das gilt auch für Variablen, die Sie selbst umbenannt haben.
 
 Der Port, an dem der Omada Controller hängt, wird aus der Topologie erkannt und ist immer geschützt.
 
@@ -143,12 +171,13 @@ Die Statusvariablen werden automatisch angelegt, sobald der Controller den jewei
 | WAN n Latenz           | `WanNLatency`  | integer | in ms                                                                        |
 | WAN n Paketverlust     | `WanNLoss`     | float   | in %                                                                         |
 | WAN n Anbieter         | `WanNProvider` | string  | Name des Anbieters laut Controller                                           |
-| Port n Verbindung      | `PortNLink`    | boolean | Link des LAN-Ports (Verbunden/Getrennt), nur mit der Option `Verbindung je LAN-Port als Variablen` |
-| Port n aktiv           | `PortNEnable`  | boolean | Port aktiviert/deaktiviert, bedienbar (nur mit der Option `PortSwitch`) |
-| Port n PoE             | `PortNPoeEnable` | boolean | PoE ein/aus, bedienbar (nur Ports mit PoE, nur mit der Option `PortPoeSwitch`) |
-| Port n Internetverbindung | `PortNInternet` | boolean | Internetverbindung des WAN-Ports herstellen/trennen, bedienbar (nur mit der Option `PortInternetSwitch`) |
+| \<Portname\> Verbindung      | `PortNLink`    | boolean | Link des LAN-Ports (Verbunden/Getrennt), nur mit der Option `Verbindung je LAN-Port als Variablen` |
+| \<Portname\> Geschwindigkeit | `PortNSpeed` | integer | Geschwindigkeit der Verbindung: 0 = Keine Verbindung, 1 = 10 Mbit/s, 2 = 100 Mbit/s, 3 = 1 Gbit/s, 4 = 2,5 Gbit/s, 5 = 10 Gbit/s, 6 = 5 Gbit/s, 7 = 25 Gbit/s, 8 = 100 Gbit/s (nur mit der Option `PortSpeed`) |
+| \<Portname\>           | `PortNEnable`  | boolean | Port aktiviert/deaktiviert, bedienbar (nur mit der Option `PortSwitch`) |
+| \<Portname\> PoE             | `PortNPoeEnable` | boolean | PoE ein/aus, bedienbar (nur Ports mit PoE, nur mit der Option `PortPoeSwitch`) |
+| \<Portname\> Internetverbindung | `PortNInternet` | boolean | Internetverbindung des WAN-Ports herstellen/trennen, bedienbar (nur mit der Option `PortInternetSwitch`) |
 
-`n` ist die Portnummer des Gateways. Berücksichtigt werden alle WAN-Ports (auch SFP-WAN und USB-Modem) sowie WAN/LAN-Ports, die als WAN eingestellt sind. Ein Port ohne Adresse hat eine leere IP-Adresse. `Port n Verbindung` gibt es nur für LAN-Ports und für WAN/LAN-Ports, die als LAN eingestellt sind.
+`n` ist die Portnummer des Gateways. Berücksichtigt werden alle WAN-Ports (auch SFP-WAN und USB-Modem) sowie WAN/LAN-Ports, die als WAN eingestellt sind. Ein Port ohne Adresse hat eine leere IP-Adresse. `<Portname> Verbindung` gibt es nur für LAN-Ports und für WAN/LAN-Ports, die als LAN eingestellt sind.
 
 > [!IMPORTANT]
 > Das Schalten von Ports, PoE und Internetverbindung ist nach der Open-API-Dokumentation umgesetzt und noch nicht an einem Gateway geprüft. Rückmeldungen dazu bitte im Forum.
@@ -300,7 +329,7 @@ OMADA_StartFirmwareUpdate(12345);
 
 **Grundsätzlich können alle bedienbaren Statusvariablen als Ziel einer [`Aktion`](https://www.symcon.de/service/dokumentation/konzepte/automationen/ablaufplaene/aktionen/) mit `Auf Wert schalten` angesteuert werden, so dass hier keine speziellen Aktionen benutzt werden müssen.**
 
-Bedienbar sind die Variable `Ortung` und, wenn die Optionen gewählt sind, `Port n aktiv`, `Port n PoE` und `Port n Internetverbindung`.
+Bedienbar sind die Variable `Ortung` und, wenn die Optionen gewählt sind, `<Portname>`, `<Portname> PoE` und `<Portname> Internetverbindung`.
 
 Zusätzlich bringt die Library eigene Aktionen für Ereignisse, Ablaufpläne und den Skript-Editor mit (Kategorie der Instanz):
 

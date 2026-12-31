@@ -24,28 +24,40 @@
             "caption": "Link per port as variables"
         },
         {
-            "name": "PortPoe",
-            "type": "CheckBox",
-            "caption": "PoE power per port as variables"
-        },
-        {
-            "name": "PortTraffic",
-            "type": "CheckBox",
-            "caption": "Receive and transmit rate per port as variables"
-        },
-        {
-            "name": "PortSwitch",
-            "type": "CheckBox",
-            "caption": "Switch \"Port active\" per port as variables"
-        },
-        {
-            "name": "PortPoeSwitch",
-            "type": "CheckBox",
-            "caption": "Switch \"PoE\" per port as variables"
-        },
-        {
-            "type": "Label",
-            "caption": "Unticking an option deletes its variables including their archive data. The tile shows all port values without variables; switching in the tile requires the switch variables."
+            "type": "ExpansionPanel",
+            "caption": "Additional status variables",
+            "expanded": true,
+            "items": [
+                {
+                    "name": "PortSpeed",
+                    "type": "CheckBox",
+                    "caption": "Speed per port as variables"
+                },
+                {
+                    "name": "PortPoe",
+                    "type": "CheckBox",
+                    "caption": "PoE power per port as variables"
+                },
+                {
+                    "name": "PortTraffic",
+                    "type": "CheckBox",
+                    "caption": "Receive and transmit rate per port as variables"
+                },
+                {
+                    "name": "PortSwitch",
+                    "type": "CheckBox",
+                    "caption": "Switch \"Port active\" per port as variables"
+                },
+                {
+                    "name": "PortPoeSwitch",
+                    "type": "CheckBox",
+                    "caption": "Switch \"PoE\" per port as variables"
+                },
+                {
+                    "type": "Label",
+                    "caption": "Unticking an option deletes its variables including their archive data. The tile shows all port values without variables; switching in the tile requires the switch variables."
+                }
+            ]
         },
         {
             "name": "ProtectedPorts",
@@ -57,9 +69,65 @@
         {
             "type": "Label",
             "caption": "The port to the Omada controller is detected automatically from the topology and is always protected."
+        },
+        {
+            "type": "ExpansionPanel",
+            "name": "NamePanel",
+            "caption": "Names of the port variables",
+            "items": [
+                {
+                    "name": "RenameVariables",
+                    "type": "CheckBox",
+                    "caption": "Rename variables automatically (overwrites your own names)"
+                },
+                {
+                    "name": "NamePrefix",
+                    "type": "ValidationTextBox",
+                    "caption": "Prefix",
+                    "onChange": "IPS_RequestAction($id, 'NamePreview', json_encode(['NamePrefix' => $NamePrefix, 'NameNumber' => $NameNumber, 'NameType' => $NameType, 'NameOmitActive' => $NameOmitActive, 'NameSuffix' => $NameSuffix]));"
+                },
+                {
+                    "name": "NameNumber",
+                    "type": "CheckBox",
+                    "caption": "Put the port number in front",
+                    "onChange": "IPS_RequestAction($id, 'NamePreview', json_encode(['NamePrefix' => $NamePrefix, 'NameNumber' => $NameNumber, 'NameType' => $NameType, 'NameOmitActive' => $NameOmitActive, 'NameSuffix' => $NameSuffix]));"
+                },
+                {
+                    "name": "NameType",
+                    "type": "CheckBox",
+                    "caption": "Append the type (e.g. PoE, link)",
+                    "onChange": "IPS_RequestAction($id, 'NamePreview', json_encode(['NamePrefix' => $NamePrefix, 'NameNumber' => $NameNumber, 'NameType' => $NameType, 'NameOmitActive' => $NameOmitActive, 'NameSuffix' => $NameSuffix]));"
+                },
+                {
+                    "name": "NameOmitActive",
+                    "type": "CheckBox",
+                    "caption": "Omit the type \"active\"",
+                    "onChange": "IPS_RequestAction($id, 'NamePreview', json_encode(['NamePrefix' => $NamePrefix, 'NameNumber' => $NameNumber, 'NameType' => $NameType, 'NameOmitActive' => $NameOmitActive, 'NameSuffix' => $NameSuffix]));"
+                },
+                {
+                    "name": "NameSuffix",
+                    "type": "ValidationTextBox",
+                    "caption": "Suffix",
+                    "onChange": "IPS_RequestAction($id, 'NamePreview', json_encode(['NamePrefix' => $NamePrefix, 'NameNumber' => $NameNumber, 'NameType' => $NameType, 'NameOmitActive' => $NameOmitActive, 'NameSuffix' => $NameSuffix]));"
+                },
+                {
+                    "name": "NamePreview",
+                    "type": "Label",
+                    "caption": ""
+                },
+                {
+                    "type": "Label",
+                    "caption": "New variables always get their name from these settings, existing ones only with automatic renaming. Without the type, all variables of a port have the same name. For ports without a name, \"Port\" and the number are used instead; the type is always appended there, except an omitted \"active\"."
+                }
+            ]
         }
     ],
     "actions": [
+        {
+            "type": "Button",
+            "caption": "Query now",
+            "onClick": "OMADA_Update($id);"
+        },
         {
             "type": "RowLayout",
             "items": [

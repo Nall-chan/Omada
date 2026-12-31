@@ -15,6 +15,8 @@ declare(strict_types=1);
 namespace Omada
 {
     use Omada\Device\Definition;
+    use Omada\Device\Property;
+    use Omada\Device\Variables;
 
     /**
      * Legt Variablen nach einer Definitionstabelle an und schreibt Werte.
@@ -46,9 +48,26 @@ namespace Omada
             foreach ($Values as $Ident => $Entry) {
                 [$Template, $Argument, $Value] = $Entry;
                 $Exists = $this->FindIDForIdent($Ident) > 0;
+                $NameArgument = $Entry[3] ?? null;
+                $Rename = false;
+                if (self::IsPortTemplate($Template)) {
+                    // Port-Variablen heißen nach dem Portnamen und den Einstellungen im Formular (PortName).
+                    $NameArgument = $this->PortName((int) $Argument);
+                    if ($NameArgument === null) {
+                        // Portname noch unbekannt: neue Variable erst mit Namen anlegen, vorhandene weiter beschreiben.
+                        if ($Exists && !$this->SkipValue($Ident, $Value)) {
+                            $this->SetValue($Ident, $Value);
+                        }
+                        continue;
+                    }
+                    $Rename = $Exists && $this->RenameVariables();
+                }
                 // Immer registrieren: Bei vorhandenen Variablen übernimmt Symcon nur die Standard-Darstellung
                 // (Name, Position und eigene Darstellung des Nutzers bleiben), so kommen korrigierte Darstellungen an.
-                $this->RegisterDefinedVariable($Template, $Argument, $Entry[3] ?? null, $Entry[4] ?? null);
+                $this->RegisterDefinedVariable($Template, $Argument, $NameArgument, $Entry[4] ?? null);
+                if ($Rename) {
+                    $this->UpdateVariableName($Ident, $this->DefinedVariableName($Template, $Argument, $NameArgument));
+                }
                 if ($Exists && $this->SkipValue($Ident, $Value)) {
                     continue;
                 }
@@ -57,16 +76,46 @@ namespace Omada
         }
 
         /**
+         * Portname laut Controller für die Namen seiner Variablen.
+         *
+         * @return string|null leer = Port ohne Namen, null = Portname noch nicht bekannt
+         */
+        protected function PortName(int $Port): ?string
+        {
+            return '';
+        }
+
+        /**
+         * Aufbau der Namen der Port-Variablen: Eigenschaft => Wert.
+         */
+        protected function NameOptions(): array
+        {
+            return Property::NameOptions;
+        }
+
+        /**
+         * Name einer Port-Variable nach Portname und Einstellungen.
+         */
+        protected function PortVariableName(string $Template, int $Number, string $PortName, array $Options): string
+        {
+            return PortName::Build($this->Translate($this->VariableDefinitions()[$Template][Definition::Name]), $Template === Variables::PortEnable, $Number, $PortName, $Options);
+        }
+
+        /**
+         * Port-Variablen automatisch umbenennen (Option des Nutzers, Standard aus).
+         */
+        protected function RenameVariables(): bool
+        {
+            return false;
+        }
+
+        /**
          * Legt eine Variable nach ihrer Definition an (Name und Beschriftungen übersetzt).
          */
         protected function RegisterDefinedVariable(string $Template, string|int|null $Argument, string|int|null $NameArgument = null, ?int $Position = null): string
         {
             $Definition = $this->VariableDefinitions()[$Template];
-            $Name = $this->Translate($Definition[Definition::Name]);
-            $NameArgument ??= $Argument;
-            if ($NameArgument !== null) {
-                $Name = sprintf($Name, $NameArgument);
-            }
+            $Name = $this->DefinedVariableName($Template, $Argument, $NameArgument);
             $Ident = ($Argument === null) ? $Template : sprintf($Template, $Argument);
             $Position ??= $Definition[Definition::Position];
             $Presentation = $this->TranslatePresentation($Definition[Definition::Presentation]);
@@ -87,6 +136,43 @@ namespace Omada
                 $this->EnableAction($Ident);
             }
             return $Ident;
+        }
+
+        /**
+         * Vorlage einer Port-Variable (Ident Port%d…).
+         */
+        private static function IsPortTemplate(string $Template): bool
+        {
+            return str_starts_with($Template, 'Port%d');
+        }
+
+        /**
+         * Übersetzter Name einer Variable nach ihrer Definition.
+         */
+        private function DefinedVariableName(string $Template, string|int|null $Argument, string|int|null $NameArgument): string
+        {
+            if (self::IsPortTemplate($Template)) {
+                return $this->PortVariableName($Template, (int) $Argument, (string) $NameArgument, $this->NameOptions());
+            }
+            $Name = $this->Translate($this->VariableDefinitions()[$Template][Definition::Name]);
+            $NameArgument ??= $Argument;
+            return ($NameArgument === null) ? $Name : sprintf($Name, $NameArgument);
+        }
+
+        /**
+         * Passt den Namen einer vorhandenen Port-Variable an den Portnamen im Controller an.
+         *
+         * @symcon Umbenannt werden nur eigene Variablen und nur, wenn der Nutzer die Option „Variablen automatisch umbenennen“
+         *         eingeschaltet hat (Standard aus). Formular und README weisen darauf hin, dass dabei auch eigene Namen überschrieben werden.
+         */
+        private function UpdateVariableName(string $Ident, string $Name): void
+        {
+            $VariableID = $this->FindIDForIdent($Ident);
+            $Current = IPS_GetName($VariableID);
+            if ($Current !== $Name) {
+                $this->SendDebug('Rename', $Current . ' => ' . $Name, 0);
+                IPS_SetName($VariableID, $Name);
+            }
         }
 
         /**

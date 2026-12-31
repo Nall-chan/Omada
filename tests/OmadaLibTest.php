@@ -337,6 +337,27 @@ class OmadaLibTest extends TestCase
         }
     }
 
+    public function testReplicationStandby(): void
+    {
+        // Im StandBy einer Replikation verbindet sich die IO nicht (Status 106). Die Replikationsfunktionen fehlen in den Stubs.
+        $Code = file_get_contents(__DIR__ . '/../Omada IO/module.php');
+        $this->assertStringContainsString("function_exists('IPS_IsReplicationActive')", $Code);
+        $this->assertStringNotContainsString('IS_STANDBY', $Code, 'Kernel-Konstante nicht in jeder Version vorhanden');
+        // StandBy erst nach der Prüfung auf "Open" (geschlossen bleibt 104) und vor dem Verbinden.
+        $Apply = substr($Code, strpos($Code, 'public function ApplyChanges'), 2500);
+        $Open = strpos($Apply, 'Property::Open');
+        $Standby = strpos($Apply, 'IsReplicationStandby()');
+        $Connect = strpos($Apply, '$this->Connect(');
+        $this->assertTrue(($Open < $Standby) && ($Standby < $Connect), 'Order in ApplyChanges');
+        // Status 106 im Formular, Meldungen übersetzt.
+        $Codes = array_column(json_decode(file_get_contents(__DIR__ . '/../Omada IO/form.json'), true)['status'], 'code');
+        $this->assertContains(106, $Codes);
+        $Locale = json_decode(file_get_contents(__DIR__ . '/../Omada IO/locale.json'), true)['translations']['de'];
+        foreach (['Standby (replication)', 'The instance is in standby of a replication.', 'Syslog could not be moved to this system: %s', 'Syslog of %d site(s) moved from %s to %s (promoted to replication master).'] as $Text) {
+            $this->assertArrayHasKey($Text, $Locale, $Text);
+        }
+    }
+
     public function testPrefixDoesNotCollideWithPhpFunctions(): void
     {
         // Symcon legt OMADA_<Methode> global an; PHP-Funktionsnamen ignorieren die Groß-/Kleinschreibung.
